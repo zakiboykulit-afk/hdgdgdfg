@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Gmail user profile for Folio Home launcher account sync.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "email": {
+          "type": "string",
+          "description": "Google/Gmail address associated with the signed-in user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional Google account display name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"],
+          "description": "Fixed user role assigned on creation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() when profile is created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on profile updates."
+        }
+      },
+      "required": ["userId", "email", "role", "createdAt", "updatedAt"]
+    },
+    "LauncherBackup": {
+      "title": "LauncherBackup",
+      "description": "User-owned cloud backup of Folio Home customization & Animation Lab settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this backup."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Human-readable Android device name."
+        },
+        "themeSuiteSummary": {
+          "type": "string",
+          "description": "Summary of active theme, wallpaper, and clock style."
+        },
+        "animationPresetSummary": {
+          "type": "string",
+          "description": "Summary of active Animation Lab curve and speed configuration."
+        },
+        "customizationJson": {
+          "type": "string",
+          "description": "Serialized launcher customization snapshot JSON."
+        },
+        "animationJson": {
+          "type": "string",
+          "description": "Serialized AnimationConfig JSON (v1)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on updates."
+        }
+      },
+      "required": [
+        "userId",
+        "deviceLabel",
+        "themeSuiteSummary",
+        "animationPresetSummary",
+        "customizationJson",
+        "animationJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile keyed by Firebase UID."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/LauncherBackup" },
+      "description": "Cloud backups of launcher customization and Animation Lab physics belonging to the user."
+    }
+  }
+}

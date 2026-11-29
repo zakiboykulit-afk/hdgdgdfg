@@ -1,0 +1,8 @@
+{
+  "name": "Remix Folio Home",
+  "description": "Fast, clean default Android phone launcher using your system\u0027s native icon pack, custom grid, responsive app drawer, and AppWidget support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
