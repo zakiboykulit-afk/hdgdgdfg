@@ -35,6 +35,30 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Create fallback google-services.json if missing
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            python3 -c '
+          import json, re
+          text = open("app/build.gradle.kts").read()
+          m = re.search(r"applicationId\s*=\s*\"([^\"]+)\"", text)
+          pkg = m.group(1) if m else "com.aistudio.foliohome.rpwrek"
+          data = {
+              "project_info": {"project_number": "000000000000", "project_id": "placeholder-project"},
+              "client": [{
+                  "client_info": {
+                      "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                      "android_client_info": {"package_name": pkg}
+                  },
+                  "oauth_client": [{"client_id": "000000000000-placeholder.apps.googleusercontent.com", "client_type": 3}],
+                  "api_key": [{"current_key": "AIzaSyPlaceholderKey000000000000000000"}]
+              }],
+              "configuration_version": "1"
+          }
+          open("app/google-services.json", "w").write(json.dumps(data, indent=2))
+          '
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
