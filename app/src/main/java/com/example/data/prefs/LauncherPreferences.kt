@@ -244,6 +244,7 @@ class LauncherPreferences(context: Context) {
         val DEFAULT_PROMPT_DISMISSED = booleanPreferencesKey("default_prompt_dismissed")
         val INITIAL_SEED_COMPLETED = booleanPreferencesKey("initial_seed_completed")
         val PREF_LUNAR_CLOCK_MIGRATED = booleanPreferencesKey("pref_lunar_clock_migrated")
+        val PREF_NORMAL_WALLPAPER_DEFAULT_MIGRATED = booleanPreferencesKey("pref_normal_wallpaper_default_migrated")
         val APP_TRANSITION_SCREENSHOTS_JSON = stringPreferencesKey("app_transition_screenshots_json")
     }
 
@@ -295,9 +296,14 @@ class LauncherPreferences(context: Context) {
                 appLaunchAnimationEnabled = prefs[Keys.ANIM_LAUNCH_ENABLED] ?: true
             )
         }
-        val resolvedSuperWallpaper = SuperWallpaperPreset.fromName(
-            prefs[Keys.CUST_SUPER_WALLPAPER] ?: SuperWallpaperPreset.MOON.name
-        )
+        val storedSuperWallpaperRaw = prefs[Keys.CUST_SUPER_WALLPAPER]
+        val shouldMigrateToNormalWallpaper = prefs[Keys.PREF_NORMAL_WALLPAPER_DEFAULT_MIGRATED] != true &&
+            (storedSuperWallpaperRaw == null || storedSuperWallpaperRaw == SuperWallpaperPreset.MOON.name)
+        val resolvedSuperWallpaper = if (shouldMigrateToNormalWallpaper) {
+            SuperWallpaperPreset.NONE
+        } else {
+            SuperWallpaperPreset.fromName(storedSuperWallpaperRaw ?: SuperWallpaperPreset.NONE.name)
+        }
         val storedClockStyleRaw = prefs[Keys.CUST_LOCK_CLOCK_STYLE]
         val shouldMigrateLunarClock = prefs[Keys.PREF_LUNAR_CLOCK_MIGRATED] != true &&
             resolvedSuperWallpaper == SuperWallpaperPreset.MOON &&
@@ -633,6 +639,7 @@ class LauncherPreferences(context: Context) {
             it[Keys.LG_VIBRANCY] = config.liquidGlass.vibrancy.coerceIn(0f, 1f)
             it[Keys.LG_DEPTH] = config.liquidGlass.depth.coerceIn(0f, 1f)
             it[Keys.PREF_LUNAR_CLOCK_MIGRATED] = true
+            it[Keys.PREF_NORMAL_WALLPAPER_DEFAULT_MIGRATED] = true
         }
     }
 

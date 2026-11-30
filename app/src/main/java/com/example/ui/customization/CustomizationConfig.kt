@@ -327,20 +327,20 @@ enum class GrammaticalGenderPref(val displayName: String, val apiValue: Int) {
 }
 
 enum class SuperWallpaperPreset(val displayName: String, val subtitle: String) {
+    NONE("Normal Wallpaper", "Fast static wallpaper with zero 3D lag"),
     MOON("Moon", "Rotating 3D lunar sphere (AOD · Lock · Home)"),
     MARS("Mars", "Red Planet canyons & 3D Martian craters (AOD · Lock · Home)"),
     EARTH("Earth", "Live oceans, continents & swirling clouds (AOD · Lock · Home)"),
     SATURN("Saturn", "Emerald 3D rings · Home asteroids (AOD · Lock · Home)"),
     CLOUDS("Clouds", "Sunlit multi-layer stratosphere clouds (AOD · Lock · Home)"),
-    SNOW_MOUNTAIN("Snow Mountain", "Xiaomi-style alpine peak 3D fly-through"),
-    NONE("Classic Scenic", "In-app wallpaper with live zoom & AOD shrink");
+    SNOW_MOUNTAIN("Snow Mountain", "Xiaomi-style alpine peak 3D fly-through");
 
     val isProceduralPlanet: Boolean
         get() = this != SNOW_MOUNTAIN && this != NONE
 
     companion object {
         fun fromName(raw: String?): SuperWallpaperPreset =
-            entries.firstOrNull { it.name == raw } ?: MOON
+            entries.firstOrNull { it.name == raw } ?: NONE
     }
 }
 
@@ -471,8 +471,8 @@ data class CustomizationConfig(
     val activeLockProfileId: String = "active",
     val lockProfilesJson: String = "",
 
-    // Xiaomi-style Mountain Super Wallpaper (AOD -> Lock -> Home)
-    val superWallpaper: SuperWallpaperPreset = SuperWallpaperPreset.MOON,
+    // Default to Normal Wallpaper for smooth zero-lag performance (Super Wallpapers optional)
+    val superWallpaper: SuperWallpaperPreset = SuperWallpaperPreset.NONE,
     val superWallpaperTimeMood: SuperWallpaperTimeMood = SuperWallpaperTimeMood.CRISP_DAY,
     val superWallpaperNoBlur: Boolean = true,
     val moonQualityMode: MoonQualityMode = MoonQualityMode.MEDIUM,
@@ -701,7 +701,7 @@ data class CustomizationConfig(
                     autoAodOnPowerButtonOff = obj.optBoolean("autoAodOnPowerButtonOff", false),
                     activeLockProfileId = obj.optString("activeLockProfileId", "active"),
                     lockProfilesJson = obj.optString("lockProfilesJson", ""),
-                    superWallpaper = SuperWallpaperPreset.fromName(obj.optString("superWallpaper", SuperWallpaperPreset.MOON.name)),
+                    superWallpaper = SuperWallpaperPreset.fromName(obj.optString("superWallpaper", SuperWallpaperPreset.NONE.name)),
                     superWallpaperTimeMood = SuperWallpaperTimeMood.fromName(obj.optString("superWallpaperTimeMood", SuperWallpaperTimeMood.CRISP_DAY.name)),
                     superWallpaperNoBlur = obj.optBoolean("superWallpaperNoBlur", true),
                     moonQualityMode = MoonQualityMode.fromName(obj.optString("moonQualityMode", MoonQualityMode.MEDIUM.name)),

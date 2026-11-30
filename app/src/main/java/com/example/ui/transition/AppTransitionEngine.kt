@@ -262,7 +262,7 @@ class AppTransitionController(
                     }
                 }
             } else if (existing.phase != TransitionPhase.CLOSING && existing.phase != TransitionPhase.SUPERSEDED) {
-                supersedeWindowWithoutClose(existing)
+                closeInterruptedWindow(existing, config)
             }
         }
 
@@ -368,22 +368,42 @@ class AppTransitionController(
         }
     }
 
-    private fun supersedeWindowWithoutClose(win: ActiveWindowTransition) {
+    private fun closeInterruptedWindow(
+        win: ActiveWindowTransition,
+        config: AnimationConfig,
+        currentHomePage: Int? = null
+    ) {
         val wasOpenedExternal = win.phase == TransitionPhase.OPENED_EXTERNAL
+        val wasDissolving = win.phase == TransitionPhase.DISSOLVING
+        val returnSlot = resolveReturnBounds(win.app.componentKey, currentHomePage, win.originRect)
         win.job?.cancel()
-        win.isClosingParabolic = false
+        win.originRect = returnSlot
+        win.config = config
+        win.isClosingParabolic = true
+        win.closeSwipeBiasX = 0f
         win.isRenderedViaSystemOverlay = false
-        win.phase = TransitionPhase.SUPERSEDED
-        win.progressVelocity.floatValue = 0f
+        win.phase = TransitionPhase.CLOSING
 
+        val animSpec = config.toCloseAnimationSpec()
         win.job = scope.launch {
-            if (wasOpenedExternal || win.progress.value < 0.05f) {
+            win.dissolveAlpha.snapTo(1f)
+            if (wasOpenedExternal || (wasDissolving && win.progress.value < 0.05f) || win.progress.value < 0.04f) {
                 win.progress.snapTo(1f)
             }
-            win.dissolveAlpha.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 190)
-            )
+            try {
+                win.progress.animateTo(
+                    targetValue = 0f,
+                    initialVelocity = win.progressVelocity.floatValue.coerceAtMost(0f),
+                    animationSpec = animSpec
+                ) {
+                    win.progressVelocity.floatValue = velocity
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                win.progress.snapTo(0f)
+            }
+            win.progressVelocity.floatValue = 0f
             activeWindows.remove(win)
         }
     }

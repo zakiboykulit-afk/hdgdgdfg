@@ -192,7 +192,7 @@ internal class DemoParallelController(
                 existing.job?.cancel()
                 windows.remove(existing)
             } else if (!existing.isClosing && !existing.isSuperseded) {
-                supersedeWithoutClose(existing)
+                closeInterruptedSlot(existing, closeSpec)
             }
         }
 
@@ -221,16 +221,27 @@ internal class DemoParallelController(
         }
     }
 
-    private fun supersedeWithoutClose(win: DemoFlyingWindow) {
+    private fun closeInterruptedSlot(
+        win: DemoFlyingWindow,
+        closeSpec: AnimationSpec<Float>
+    ) {
         win.job?.cancel()
-        win.isClosing = false
-        win.isSuperseded = true
-        win.velocity.floatValue = 0f
+        win.isClosing = true
+        win.isSuperseded = false
+        win.swipeBiasX = 0f
         win.job = scope.launch {
-            win.alpha.animateTo(
+            win.alpha.snapTo(1f)
+            if (win.progress.value < 0.04f) {
+                win.progress.snapTo(1f)
+            }
+            win.progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-            )
+                initialVelocity = win.velocity.floatValue.coerceAtMost(0f),
+                animationSpec = closeSpec
+            ) {
+                win.velocity.floatValue = this.velocity
+            }
+            win.velocity.floatValue = 0f
             windows.remove(win)
         }
     }
