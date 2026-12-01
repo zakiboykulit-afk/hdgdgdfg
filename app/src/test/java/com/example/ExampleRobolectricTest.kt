@@ -231,22 +231,30 @@ class ExampleRobolectricTest {
         val start = RectF(100f, 1600f, 260f, 1760f)
         val screenW = 1080f
         val screenH = 2400f
+        val standardConfig = AnimationConfig(
+            widthPercent = 1.0f,
+            heightPercent = 1.0f,
+            posYOffset = 0.0f,
+            closeWidthPercent = 1.0f,
+            closeHeightPercent = 1.0f,
+            closePosYOffset = 0.0f
+        )
 
-        val openMid = AnimationConfig.DEFAULT.computeMorphedRect(
+        val openMid = standardConfig.computeMorphedRect(
             startRect = start,
             screenW = screenW,
             screenH = screenH,
             progress = 0.5f,
             isClosing = false
         )
-        val closeMid = AnimationConfig.DEFAULT.computeMorphedRect(
+        val closeMid = standardConfig.computeMorphedRect(
             startRect = start,
             screenW = screenW,
             screenH = screenH,
             progress = 0.5f,
             isClosing = true
         )
-        val settled = AnimationConfig.DEFAULT.computeMorphedRect(
+        val settled = standardConfig.computeMorphedRect(
             startRect = start,
             screenW = screenW,
             screenH = screenH,
@@ -259,11 +267,21 @@ class ExampleRobolectricTest {
         assertTrue(closeMid.height() < openMid.height())
         assertTrue(openMid.centerY() < closeMid.centerY())
 
-        // With centered start rect, stronger closing parabolic arc lift (-34 vs -8) pulls closeMid higher
+        // With centered start rect, stronger closing parabolic arc lift pulls closeMid higher
         val centeredStart = RectF(460f, 1120f, 620f, 1280f)
-        val openCenteredMid = AnimationConfig.DEFAULT.computeMorphedRect(centeredStart, screenW, screenH, 0.5f, isClosing = false)
-        val closeCenteredMid = AnimationConfig.DEFAULT.computeMorphedRect(centeredStart, screenW, screenH, 0.5f, isClosing = true)
+        val openCenteredMid = standardConfig.computeMorphedRect(centeredStart, screenW, screenH, 0.5f, isClosing = false)
+        val closeCenteredMid = standardConfig.computeMorphedRect(centeredStart, screenW, screenH, 0.5f, isClosing = true)
         assertTrue(closeCenteredMid.centerY() < openCenteredMid.centerY())
+
+        // Verify default animation config matches user-calibrated defaults
+        assertEquals(439, AnimationConfig.DEFAULT.durationMs)
+        assertEquals(0.56f, AnimationConfig.DEFAULT.widthPercent, 0.001f)
+        assertEquals(0.39f, AnimationConfig.DEFAULT.heightPercent, 0.001f)
+        assertEquals(0.47f, AnimationConfig.DEFAULT.posYOffset, 0.001f)
+        assertEquals(421, AnimationConfig.DEFAULT.closeDurationMs)
+        assertEquals(0.61f, AnimationConfig.DEFAULT.closeWidthPercent, 0.001f)
+        assertEquals(0.42f, AnimationConfig.DEFAULT.closeHeightPercent, 0.001f)
+        assertEquals(0.58f, AnimationConfig.DEFAULT.closePosYOffset, 0.001f)
 
         assertEquals(0f, settled.left, 0.5f)
         assertEquals(0f, settled.top, 0.5f)

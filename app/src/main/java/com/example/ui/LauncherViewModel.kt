@@ -1642,8 +1642,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateUseSystemOverlayTransition(enabled: Boolean) =
-        viewModelScope.launch { preferences.updateUseSystemOverlayTransition(enabled) }
     fun updateDoubleTapToLock(enabled: Boolean) = viewModelScope.launch { preferences.updateDoubleTapToLock(enabled) }
     fun updateSwipeDownForNotifications(enabled: Boolean) =
         viewModelScope.launch { preferences.updateSwipeDownForNotifications(enabled) }

@@ -472,8 +472,18 @@ internal fun PortraitAnimationPreviewCard(
                         val focusCenter = slotCenter(activeTop?.slot ?: selectedOriginSlot)
                         val wallpaperZoom = lerp(1f, config.effectiveWallpaperScale(), maxEnvProgress)
                         val gridScale = lerp(1f, config.effectiveGridZoom().coerceIn(0.78f, 1.05f), maxEnvProgress)
-                        val previewBlurDp = (config.effectiveBlurRadiusDp() * 0.45f * maxEnvProgress).coerceAtLeast(0f)
+                        val rawPreviewBlurDp = (config.effectiveBlurRadiusDp() * 0.45f * maxEnvProgress).coerceAtLeast(0f)
+                        val previewBlurDp = if (rawPreviewBlurDp < 1f) 0f else ((rawPreviewBlurDp / 2f).roundToInt() * 2f)
                         val recoilBell = sin(maxEnvProgress * PI).toFloat() * config.homeRecoilStrength
+                        val wallpaperBrush = remember(primaryColor, secondaryColor, surfaceColor) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    primaryColor.copy(alpha = 0.36f),
+                                    secondaryColor.copy(alpha = 0.25f),
+                                    surfaceColor
+                                )
+                            )
+                        }
 
                         // Wallpaper + Home Grid Layer
                         Box(
@@ -497,15 +507,7 @@ internal fun PortraitAnimationPreviewCard(
                                         scaleX = wallpaperZoom
                                         scaleY = wallpaperZoom
                                     }
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                primaryColor.copy(alpha = 0.36f),
-                                                secondaryColor.copy(alpha = 0.25f),
-                                                surfaceColor
-                                            )
-                                        )
-                                    )
+                                    .background(wallpaperBrush)
                             )
 
                             Column(
@@ -704,17 +706,11 @@ internal fun PortraitAnimationPreviewCard(
                                                 shape = morphShape
                                                 clip = true
                                                 alpha = wAlpha
-                                                shadowElevation = (12f * density.density * (1f - pClamped * 0.4f) * wAlpha).coerceAtLeast(0f)
                                                 renderEffect = previewBlurFx
                                             }
                                             .border(
                                                 width = 1.dp,
-                                                brush = Brush.verticalGradient(
-                                                    listOf(
-                                                        Color.White.copy(alpha = 0.48f * (1f - pClamped * 0.55f)),
-                                                        outlineColor.copy(alpha = 0.25f)
-                                                    )
-                                                ),
+                                                color = Color.White.copy(alpha = 0.34f * (1f - pClamped * 0.55f)),
                                                 shape = morphShape
                                             ),
                                         contentAlignment = Alignment.Center
@@ -1268,8 +1264,18 @@ internal fun FullscreenLiveSwipeDemoOverlay(
             val focusCenter = slotCenter(demoController.topWindow?.slot ?: selectedSlot)
             val wallpaperZoom = lerp(1f, config.effectiveWallpaperScale(), maxProgress)
             val gridScale = lerp(1f, config.effectiveGridZoom().coerceIn(0.78f, 1.05f), maxProgress)
-            val blurDp = (config.effectiveBlurRadiusDp() * maxProgress).coerceAtLeast(0f)
+            val rawBlurDp = (config.effectiveBlurRadiusDp() * maxProgress).coerceAtLeast(0f)
+            val blurDp = if (rawBlurDp < 1f) 0f else ((rawBlurDp / 2f).roundToInt() * 2f)
             val recoilBell = sin(maxProgress * PI).toFloat() * config.homeRecoilStrength
+            val fullWallpaperBrush = remember(primary, tertiary, surface) {
+                Brush.verticalGradient(
+                    listOf(
+                        primary.copy(alpha = 0.42f),
+                        tertiary.copy(alpha = 0.30f),
+                        surface
+                    )
+                )
+            }
 
             // Wallpaper + Simulated Fullscreen Home Grid (always tappable!)
             Box(
@@ -1290,15 +1296,7 @@ internal fun FullscreenLiveSwipeDemoOverlay(
                             scaleX = wallpaperZoom
                             scaleY = wallpaperZoom
                         }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    primary.copy(alpha = 0.42f),
-                                    tertiary.copy(alpha = 0.30f),
-                                    surface
-                                )
-                            )
-                        )
+                        .background(fullWallpaperBrush)
                 )
 
                 Column(
@@ -1469,17 +1467,11 @@ internal fun FullscreenLiveSwipeDemoOverlay(
                                     shape = morphShape
                                     clip = true
                                     alpha = wAlpha
-                                    shadowElevation = (24f * density.density * (1f - pClamped * 0.45f) * wAlpha).coerceAtLeast(0f)
                                     renderEffect = blurFx
                                 }
                                 .border(
                                     width = 1.2.dp,
-                                    brush = Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.46f * (1f - pClamped * 0.6f)),
-                                            Color.White.copy(alpha = 0.14f * (1f - pClamped * 0.65f))
-                                        )
-                                    ),
+                                    color = Color.White.copy(alpha = 0.34f * (1f - pClamped * 0.6f)),
                                     shape = morphShape
                                 ),
                             contentAlignment = Alignment.Center

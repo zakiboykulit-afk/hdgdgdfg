@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color as AndroidColor
 import android.graphics.Rect
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -37,7 +36,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
@@ -54,7 +52,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -62,7 +59,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.credentials.CredentialManager
@@ -112,7 +108,6 @@ import com.example.ui.theme.FolioHomeTheme
 import com.example.ui.transition.AnimationConfig
 import com.example.ui.transition.AppTransitionController
 import com.example.ui.transition.AppTransitionOverlay
-import com.example.ui.transition.SystemOverlayTransitionManager
 import com.example.ui.transition.TransitionPhase
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -130,8 +125,6 @@ class MainActivity : ComponentActivity() {
     private val openLockStudioSignal = mutableIntStateOf(0)
     private val unlockAnimSignal = mutableIntStateOf(0)
     private val accessibilityEnabledState = mutableStateOf(false)
-    private val overlayGrantedState = mutableStateOf(false)
-    private lateinit var systemOverlayManager: SystemOverlayTransitionManager
 
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -153,7 +146,6 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(LockScreenActivity.EXTRA_PLAY_UNLOCK_ANIMATION, false) == true) {
             unlockAnimSignal.intValue = unlockAnimSignal.intValue + 1
         }
-        systemOverlayManager = SystemOverlayTransitionManager(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -189,7 +181,6 @@ class MainActivity : ComponentActivity() {
                 val activeEditingWidgetId by viewModel.activeEditingWidgetId.collectAsStateWithLifecycle()
                 val activeOpenFolderId by viewModel.activeOpenFolderId.collectAsStateWithLifecycle()
                 val isAccessibilityEnabled by accessibilityEnabledState
-                val isOverlayGranted by overlayGrantedState
 
                 var showHomeMenu by remember { mutableStateOf(false) }
                 var showWidgetPicker by remember { mutableStateOf(false) }
@@ -258,7 +249,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val transitionController = remember(scope) {
-                    AppTransitionController(scope, systemOverlayManager)
+                    AppTransitionController(scope)
                 }
 
                 // Firebase Auth + Credential Manager (Gmail Sign-In & Firestore sync)
@@ -430,30 +421,6 @@ class MainActivity : ComponentActivity() {
                     if (unlockSignalCount > 0) {
                         showLockAodScreen = false
                         playHomeUnlockEntrance()
-                    }
-                }
-
-                // Sync live window background blur behind the launcher on Android 12+ via quantized snapshotFlow (zero root recomposition or Binder spam)
-                val effectiveBlurDp = animConfig.effectiveBlurRadiusDp()
-                LaunchedEffect(effectiveBlurDp, rootView) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        var lastAppliedPx = -1
-                        val densityScale = rootView.resources.displayMetrics.density
-                        snapshotFlow {
-                            val transitionBlurDp = effectiveBlurDp * transitionController.progress.value.coerceIn(0f, 1f)
-                            val drawerBlurDp = effectiveBlurDp * 0.65f * drawerProgress.value.coerceIn(0f, 1f)
-                            val folderBlurDp = effectiveBlurDp * 0.55f * folderProgress.value.coerceIn(0f, 1f)
-                            val rawPx = (max(transitionBlurDp, max(drawerBlurDp, folderBlurDp)) * densityScale).roundToInt().coerceIn(0, 120)
-                            if (rawPx == 0) 0 else ((rawPx + 4) / 8) * 8
-                        }.collect { quantizedPx ->
-                            if (quantizedPx != lastAppliedPx) {
-                                lastAppliedPx = quantizedPx
-                                try {
-                                    window.setBackgroundBlurRadius(quantizedPx)
-                                } catch (_: Throwable) {
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -824,7 +791,7 @@ class MainActivity : ComponentActivity() {
                         isSelectionMode = isSelectionMode,
                         selectedItemIds = selectedItemIds,
                         activeEditingWidgetId = activeEditingWidgetId,
-                        hiddenMorphComponentKeys = transitionController.hiddenComponentKeys,
+                        hiddenMorphComponentKeysProvider = { transitionController.hiddenComponentKeys },
                         activeMorphFolderId = (activeFolder ?: displayedFolder)?.id,
                         folderOpenProgressProvider = { folderProgress.value },
                         onSetEditMode = { viewModel.setEditMode(it) },
@@ -963,7 +930,7 @@ class MainActivity : ComponentActivity() {
                         },
                         unlockRevealProgressProvider = { homeUnlockProgress.value },
                         launchTransitionProgressProvider = { transitionController.progress.value },
-                        launchOriginRect = transitionController.originRect,
+                        launchOriginRectProvider = { transitionController.originRect },
                         launchRecoilStrength = animConfig.homeRecoilStrength,
                         modifier = Modifier.graphicsLayer {
                             val tp = transitionController.progress.value.coerceIn(0f, 1f)
@@ -1010,13 +977,10 @@ class MainActivity : ComponentActivity() {
                             onPinMultipleToHome = { chosen ->
                                 viewModel.pinAppsToHome(chosen, currentRealPage, enterSelectionAfter = true)
                             },
-                            modifier = Modifier
-                                .offset {
-                                    IntOffset(0, ((1f - drawerProgress.value) * containerHeightPx).roundToInt())
-                                }
-                                .graphicsLayer {
-                                    alpha = (drawerProgress.value * 1.6f).coerceIn(0f, 1f) * lockWorkspaceAlphaState.value
-                                }
+                            modifier = Modifier.graphicsLayer {
+                                translationY = (1f - drawerProgress.value) * containerHeightPx
+                                alpha = (drawerProgress.value * 1.6f).coerceIn(0f, 1f) * lockWorkspaceAlphaState.value
+                            }
                         )
                     }
 
@@ -1130,12 +1094,10 @@ class MainActivity : ComponentActivity() {
                                 detectedIconPackShape = uiState.detectedIconPackShape,
                                 isDefaultLauncher = uiState.isDefaultLauncher,
                                 isAccessibilityLockEnabled = isAccessibilityEnabled,
-                                isOverlayPermissionGranted = isOverlayGranted,
                                 onSetDefaultLauncher = { requestDefaultHomeRole() },
                                 onOpenAccessibilitySettings = {
                                     SystemGestureHelper.openAccessibilitySettings(this@MainActivity)
                                 },
-                                onOpenOverlaySettings = { openOverlayPermissionSettings() },
                                 onOpenWallpaperPicker = { openSystemWallpaperPicker() },
                                 onOpenCustomizationStudio = {
                                     studioInitialTab = StudioTab.SUITES
@@ -1163,20 +1125,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenAnimationLab = { showAnimationLab = true },
                                 onUpdateAnimationConfig = { updated ->
-                                    val enablingOverlay = updated.useSystemOverlay && !animConfig.useSystemOverlay
                                     viewModel.updateAnimationConfig(updated)
-                                    if (enablingOverlay && !Settings.canDrawOverlays(this@MainActivity)) {
-                                        openOverlayPermissionSettings()
-                                    }
                                 },
                                 onUpdateAnimationSpeed = { viewModel.updateAnimationSpeed(it) },
                                 onUpdateTransitionSpeedScale = { viewModel.updateTransitionSpeedScale(it) },
-                                onUpdateUseSystemOverlayTransition = { enabled ->
-                                    viewModel.updateUseSystemOverlayTransition(enabled)
-                                    if (enabled && !Settings.canDrawOverlays(this@MainActivity)) {
-                                        openOverlayPermissionSettings()
-                                    }
-                                },
                                 onUpdateHomeGrid = { cols, rows -> viewModel.updateHomeGridSize(cols, rows) },
                                 onUpdateDockSlots = { slots -> viewModel.updateDockSlots(slots) },
                                 onUpdateDrawerColumns = { cols -> viewModel.updateDrawerColumns(cols) },
@@ -1262,12 +1214,10 @@ class MainActivity : ComponentActivity() {
                                     detectedIconPackShape = uiState.detectedIconPackShape,
                                     isDefaultLauncher = uiState.isDefaultLauncher,
                                     isAccessibilityLockEnabled = isAccessibilityEnabled,
-                                    isOverlayPermissionGranted = isOverlayGranted,
                                     onSetDefaultLauncher = { requestDefaultHomeRole() },
                                     onOpenAccessibilitySettings = {
                                         SystemGestureHelper.openAccessibilitySettings(this@MainActivity)
                                     },
-                                    onOpenOverlaySettings = { openOverlayPermissionSettings() },
                                     onOpenWallpaperPicker = { openSystemWallpaperPicker() },
                                     onOpenCustomizationStudio = {
                                         studioInitialTab = StudioTab.SUITES
@@ -1295,20 +1245,10 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenAnimationLab = { showAnimationLab = true },
                                     onUpdateAnimationConfig = { updated ->
-                                        val enablingOverlay = updated.useSystemOverlay && !animConfig.useSystemOverlay
                                         viewModel.updateAnimationConfig(updated)
-                                        if (enablingOverlay && !Settings.canDrawOverlays(this@MainActivity)) {
-                                            openOverlayPermissionSettings()
-                                        }
                                     },
                                     onUpdateAnimationSpeed = { viewModel.updateAnimationSpeed(it) },
                                     onUpdateTransitionSpeedScale = { viewModel.updateTransitionSpeedScale(it) },
-                                    onUpdateUseSystemOverlayTransition = { enabled ->
-                                        viewModel.updateUseSystemOverlayTransition(enabled)
-                                        if (enabled && !Settings.canDrawOverlays(this@MainActivity)) {
-                                            openOverlayPermissionSettings()
-                                        }
-                                    },
                                     onUpdateHomeGrid = { cols, rows -> viewModel.updateHomeGridSize(cols, rows) },
                                     onUpdateDockSlots = { slots -> viewModel.updateDockSlots(slots) },
                                     onUpdateDrawerColumns = { cols -> viewModel.updateDrawerColumns(cols) },
@@ -1397,15 +1337,9 @@ class MainActivity : ComponentActivity() {
                     ) {
                         AnimationLabSheet(
                             config = animConfig,
-                            isOverlayPermissionGranted = isOverlayGranted,
                             onUpdateConfig = { updated ->
-                                val enablingOverlay = updated.useSystemOverlay && !animConfig.useSystemOverlay
                                 viewModel.updateAnimationConfig(updated)
-                                if (enablingOverlay && !Settings.canDrawOverlays(this@MainActivity)) {
-                                    openOverlayPermissionSettings()
-                                }
                             },
-                            onOpenOverlaySettings = { openOverlayPermissionSettings() },
                             onDismiss = { showAnimationLab = false }
                         )
                     }
@@ -1613,7 +1547,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         accessibilityEnabledState.value = FolioLockAccessibilityService.isServiceEnabled(this)
-        overlayGrantedState.value = Settings.canDrawOverlays(this)
         viewModel.refreshDefaultLauncherStatus()
         viewModel.appsRepository.refreshAppsAsync()
         resumeSignal.intValue = resumeSignal.intValue + 1
@@ -1625,9 +1558,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::systemOverlayManager.isInitialized) {
-            systemOverlayManager.dismiss()
-        }
         super.onDestroy()
     }
 
@@ -1680,22 +1610,6 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent.createChooser(intent, getString(R.string.change_wallpaper)))
         } catch (_: Throwable) {
             Toast.makeText(this, "Unable to open system wallpaper picker", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun openOverlayPermissionSettings() {
-        try {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
-        } catch (_: Throwable) {
-            Toast.makeText(
-                this,
-                "Open Android Settings > Apps > Special app access > Display over other apps",
-                Toast.LENGTH_LONG
-            ).show()
         }
     }
 }

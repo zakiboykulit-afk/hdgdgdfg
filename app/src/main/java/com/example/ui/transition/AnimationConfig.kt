@@ -26,8 +26,8 @@ enum class AnimationCurve(val displayName: String) {
     LINEAR("Linear");
 
     companion object {
-        fun fromName(raw: String?): AnimationCurve {
-            return entries.firstOrNull { it.name == raw } ?: SPRING
+        fun fromName(raw: String?, fallback: AnimationCurve = FAST_OUT_SLOW_IN): AnimationCurve {
+            return entries.firstOrNull { it.name == raw } ?: fallback
         }
     }
 }
@@ -35,31 +35,31 @@ enum class AnimationCurve(val displayName: String) {
 @Immutable
 data class AnimationConfig(
     // Editable Open Animation
-    val curve: AnimationCurve = AnimationCurve.SPRING,
-    val durationMs: Int = 340,
+    val curve: AnimationCurve = AnimationCurve.FAST_OUT_SLOW_IN,
+    val durationMs: Int = 439,
     val stiffness: Float = 420f,
     val dampingRatio: Float = 0.92f,
-    val widthPercent: Float = 1.0f,
-    val heightPercent: Float = 1.0f,
+    val widthPercent: Float = 0.56f,
+    val heightPercent: Float = 0.39f,
     val posXOffset: Float = 0.0f,
-    val posYOffset: Float = 0.0f,
-    val iconCornerDp: Float = 16f,
-    val windowCornerDp: Float = 28f,
-    val motionBlurStrength: Float = 0.85f,
+    val posYOffset: Float = 0.47f,
+    val iconCornerDp: Float = 32f,
+    val windowCornerDp: Float = 44f,
+    val motionBlurStrength: Float = 0.02f,
 
     // Independent Editable Close Animation (does NOT merely reverse Open)
-    val closeCurve: AnimationCurve = AnimationCurve.SPRING,
-    val closeDurationMs: Int = 300,
+    val closeCurve: AnimationCurve = AnimationCurve.FAST_OUT_SLOW_IN,
+    val closeDurationMs: Int = 421,
     val closeStiffness: Float = 500f,
     val closeDampingRatio: Float = 0.84f,
-    val closeWidthPercent: Float = 1.0f,
-    val closeHeightPercent: Float = 1.0f,
+    val closeWidthPercent: Float = 0.61f,
+    val closeHeightPercent: Float = 0.42f,
     val closePosXOffset: Float = 0.0f,
-    val closePosYOffset: Float = 0.0f,
-    val closeWindowCornerDp: Float = 36f,
-    val closeMotionBlurStrength: Float = 1.05f,
+    val closePosYOffset: Float = 0.58f,
+    val closeWindowCornerDp: Float = 47f,
+    val closeMotionBlurStrength: Float = 0.0f,
     val closingArcLiftDp: Float = 38f,
-    val closeTrackNavSwipeX: Boolean = true,
+    val closeTrackNavSwipeX: Boolean = false,
     val closeSwipeFollowStrength: Float = 1.0f,
 
     // Shared Workspace & Visual Feel
@@ -67,7 +67,6 @@ data class AnimationConfig(
     val blurRadiusDp: Float = 10f,
     val wallpaperScale: Float = 1.08f,
     val stretchIconWithWindow: Boolean = true,
-    val useSystemOverlay: Boolean = false,
     val homeRecoilStrength: Float = 0.65f,
 
     // JSON Per-Channel Cubic Bezier Engine (version 1)
@@ -564,7 +563,6 @@ data class AnimationConfig(
             blurRadiusDp = 16f,
             wallpaperScale = 1.14f,
             stretchIconWithWindow = true,
-            useSystemOverlay = false,
             homeRecoilStrength = 0.72f
         )
 
@@ -592,7 +590,6 @@ data class AnimationConfig(
             blurRadiusDp = 12f,
             wallpaperScale = 1.10f,
             stretchIconWithWindow = true,
-            useSystemOverlay = false,
             homeRecoilStrength = 0.80f
         )
 
@@ -618,7 +615,6 @@ data class AnimationConfig(
             blurRadiusDp = 22f,
             wallpaperScale = 1.18f,
             stretchIconWithWindow = true,
-            useSystemOverlay = false,
             homeRecoilStrength = 0.85f
         )
 
@@ -648,7 +644,6 @@ data class AnimationConfig(
             blurRadiusDp = 18f,
             wallpaperScale = 1.10f,
             stretchIconWithWindow = true,
-            useSystemOverlay = false,
             homeRecoilStrength = 0.50f
         )
 
@@ -678,7 +673,6 @@ data class AnimationConfig(
             blurRadiusDp = 14f,
             wallpaperScale = 1.15f,
             stretchIconWithWindow = true,
-            useSystemOverlay = false,
             homeRecoilStrength = 0.90f
         )
 

@@ -34,10 +34,6 @@
     <string name="speed_fast">Fast</string>
     <string name="speed_balanced">Balanced</string>
     <string name="speed_smooth">Smooth</string>
-    <string name="overlay_transition_title">System overlay morph</string>
-    <string name="overlay_transition_subtitle">Resize icons directly over opening &amp; closing apps using Display over other apps</string>
-    <string name="grant_overlay_cta">Allow</string>
-    <string name="overlay_granted_badge">Granted</string>
     <string name="double_tap_lock_title">Double-tap to lock</string>
     <string name="double_tap_lock_subtitle">Double-tap empty home space to turn off screen</string>
     <string name="swipe_down_notif_title">Swipe down for notifications</string>

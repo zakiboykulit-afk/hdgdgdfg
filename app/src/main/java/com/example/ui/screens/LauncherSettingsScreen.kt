@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -161,10 +160,8 @@ fun LauncherSettingsScreen(
     detectedIconPackShape: IconPackShapeResult? = null,
     isDefaultLauncher: Boolean,
     isAccessibilityLockEnabled: Boolean,
-    isOverlayPermissionGranted: Boolean,
     onSetDefaultLauncher: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
-    onOpenOverlaySettings: () -> Unit,
     onOpenWallpaperPicker: () -> Unit,
     onOpenCustomizationStudio: () -> Unit,
     onOpenLiquidGlass: () -> Unit = {},
@@ -175,7 +172,6 @@ fun LauncherSettingsScreen(
     onUpdateAnimationConfig: (AnimationConfig) -> Unit,
     onUpdateAnimationSpeed: (AnimationSpeed) -> Unit,
     onUpdateTransitionSpeedScale: (Float) -> Unit,
-    onUpdateUseSystemOverlayTransition: (Boolean) -> Unit,
     onUpdateHomeGrid: (Int, Int) -> Unit,
     onUpdateDockSlots: (Int) -> Unit,
     onUpdateDrawerColumns: (Int) -> Unit,
@@ -285,14 +281,11 @@ fun LauncherSettingsScreen(
                     )
                     SettingsSubView.ANIMATIONS_AND_MOTION -> AnimationsAndMotionSubView(
                         settings = settings,
-                        isOverlayPermissionGranted = isOverlayPermissionGranted,
                         labOriginSlot = labOriginSlot,
                         onLabOriginSlotChange = { labOriginSlot = it },
                         onUpdateAnimationConfig = onUpdateAnimationConfig,
                         onUpdateAnimationSpeed = onUpdateAnimationSpeed,
                         onUpdateTransitionSpeedScale = onUpdateTransitionSpeedScale,
-                        onUpdateUseSystemOverlayTransition = onUpdateUseSystemOverlayTransition,
-                        onOpenOverlaySettings = onOpenOverlaySettings,
                         onOpenFullscreenSwipeDemo = { showFullscreenSwipeDemo = true }
                     )
                     SettingsSubView.GESTURES_AND_LOCKING -> GesturesAndLockingSubView(
@@ -317,11 +310,9 @@ fun LauncherSettingsScreen(
                     )
                     SettingsSubView.DEVELOPER -> DeveloperSubView(
                         settings = settings,
-                        isOverlayPermissionGranted = isOverlayPermissionGranted,
                         labOriginSlot = labOriginSlot,
                         onLabOriginSlotChange = { labOriginSlot = it },
                         onUpdateAnimationConfig = onUpdateAnimationConfig,
-                        onOpenOverlaySettings = onOpenOverlaySettings,
                         onOpenFullscreenSwipeDemo = { showFullscreenSwipeDemo = true }
                     )
                 }
@@ -1336,14 +1327,11 @@ private fun SuperWallpapersAndLockSubView(
 @Composable
 private fun AnimationsAndMotionSubView(
     settings: LauncherSettings,
-    isOverlayPermissionGranted: Boolean,
     labOriginSlot: Int,
     onLabOriginSlotChange: (Int) -> Unit,
     onUpdateAnimationConfig: (AnimationConfig) -> Unit,
     onUpdateAnimationSpeed: (AnimationSpeed) -> Unit,
     onUpdateTransitionSpeedScale: (Float) -> Unit,
-    onUpdateUseSystemOverlayTransition: (Boolean) -> Unit,
-    onOpenOverlaySettings: () -> Unit,
     onOpenFullscreenSwipeDemo: () -> Unit
 ) {
     SubViewScrollContainer {
@@ -1429,77 +1417,6 @@ private fun AnimationsAndMotionSubView(
                         }
                     }
                 }
-
-                HorizontalDivider(color = SettingsDividerColor)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Layers,
-                        contentDescription = null,
-                        tint = SettingsSubtitleColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.overlay_transition_title),
-                            fontFamily = GoogleSansFamily,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White
-                        )
-                        Text(
-                            text = stringResource(R.string.overlay_transition_subtitle),
-                            fontFamily = GoogleSansTextFamily,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SettingsSubtitleColor
-                        )
-                    }
-                    Switch(
-                        checked = settings.animationConfig.useSystemOverlay,
-                        onCheckedChange = onUpdateUseSystemOverlayTransition,
-                        modifier = Modifier.testTag("switch_system_overlay_morph")
-                    )
-                }
-
-                if (settings.animationConfig.useSystemOverlay) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isOverlayPermissionGranted) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
-                        } else {
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = if (isOverlayPermissionGranted) {
-                                    "Display over other apps permission active"
-                                } else {
-                                    "Allow Display over other apps for live morph"
-                                },
-                                fontFamily = GoogleSansTextFamily,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = onOpenOverlaySettings) {
-                                Text(
-                                    text = if (isOverlayPermissionGranted) stringResource(R.string.overlay_granted_badge)
-                                    else stringResource(R.string.grant_overlay_cta),
-                                    fontFamily = GoogleSansFamily
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -1511,11 +1428,9 @@ private fun AnimationsAndMotionSubView(
         ) {
             AnimationLabBody(
                 config = settings.animationConfig,
-                isOverlayPermissionGranted = isOverlayPermissionGranted,
                 selectedOriginSlot = labOriginSlot,
                 onSelectedOriginSlotChange = onLabOriginSlotChange,
                 onUpdateConfig = onUpdateAnimationConfig,
-                onOpenOverlaySettings = onOpenOverlaySettings,
                 onOpenFullscreenSwipeDemo = onOpenFullscreenSwipeDemo,
                 embeddedInParentScroll = true,
                 showInlineActionBar = true,
@@ -1528,11 +1443,9 @@ private fun AnimationsAndMotionSubView(
 @Composable
 private fun DeveloperSubView(
     settings: LauncherSettings,
-    isOverlayPermissionGranted: Boolean,
     labOriginSlot: Int,
     onLabOriginSlotChange: (Int) -> Unit,
     onUpdateAnimationConfig: (AnimationConfig) -> Unit,
-    onOpenOverlaySettings: () -> Unit,
     onOpenFullscreenSwipeDemo: () -> Unit
 ) {
     SubViewScrollContainer {
@@ -1594,11 +1507,9 @@ private fun DeveloperSubView(
         ) {
             AnimationLabBody(
                 config = settings.animationConfig,
-                isOverlayPermissionGranted = isOverlayPermissionGranted,
                 selectedOriginSlot = labOriginSlot,
                 onSelectedOriginSlotChange = onLabOriginSlotChange,
                 onUpdateConfig = onUpdateAnimationConfig,
-                onOpenOverlaySettings = onOpenOverlaySettings,
                 onOpenFullscreenSwipeDemo = onOpenFullscreenSwipeDemo,
                 embeddedInParentScroll = true,
                 showInlineActionBar = true,

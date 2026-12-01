@@ -80,9 +80,7 @@ private enum class LabTab(val label: String) {
 @Composable
 fun AnimationLabSheet(
     config: AnimationConfig,
-    isOverlayPermissionGranted: Boolean,
     onUpdateConfig: (AnimationConfig) -> Unit,
-    onOpenOverlaySettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var showFullscreenSwipeDemo by remember { mutableStateOf(false) }
@@ -164,11 +162,9 @@ fun AnimationLabSheet(
         ) { innerPadding ->
             AnimationLabBody(
                 config = config,
-                isOverlayPermissionGranted = isOverlayPermissionGranted,
                 selectedOriginSlot = selectedOriginSlot,
                 onSelectedOriginSlotChange = { selectedOriginSlot = it },
                 onUpdateConfig = onUpdateConfig,
-                onOpenOverlaySettings = onOpenOverlaySettings,
                 onOpenFullscreenSwipeDemo = { showFullscreenSwipeDemo = true },
                 embeddedInParentScroll = false,
                 showInlineActionBar = false,
@@ -196,11 +192,9 @@ fun AnimationLabSheet(
 @Composable
 fun AnimationLabBody(
     config: AnimationConfig,
-    isOverlayPermissionGranted: Boolean,
     selectedOriginSlot: Int,
     onSelectedOriginSlotChange: (Int) -> Unit,
     onUpdateConfig: (AnimationConfig) -> Unit,
-    onOpenOverlaySettings: () -> Unit,
     onOpenFullscreenSwipeDemo: () -> Unit,
     embeddedInParentScroll: Boolean = true,
     showInlineActionBar: Boolean = true,
@@ -374,11 +368,11 @@ fun AnimationLabBody(
                 "Slow-Mo" to AnimationConfig.SLOW_MO_DEBUG
             )
             presets.forEach { (label, preset) ->
-                val isSelected = config.copy(useSystemOverlay = false) == preset.copy(useSystemOverlay = false)
+                val isSelected = config == preset
                 FilterChip(
                     selected = isSelected,
                     onClick = {
-                        onUpdateConfig(preset.copy(useSystemOverlay = config.useSystemOverlay))
+                        onUpdateConfig(preset)
                     },
                     label = { Text(label) },
                     modifier = Modifier.testTag("anim_preset_${label.lowercase().replace(" ", "_")}")
@@ -474,9 +468,7 @@ fun AnimationLabBody(
                 )
                 LabTab.EFFECTS -> WorkspaceEffectsEditor(
                     config = config,
-                    isOverlayPermissionGranted = isOverlayPermissionGranted,
-                    onUpdateConfig = onUpdateConfig,
-                    onOpenOverlaySettings = onOpenOverlaySettings
+                    onUpdateConfig = onUpdateConfig
                 )
             }
         }
@@ -931,9 +923,7 @@ private fun CloseAnimationEditor(
 @Composable
 private fun WorkspaceEffectsEditor(
     config: AnimationConfig,
-    isOverlayPermissionGranted: Boolean,
-    onUpdateConfig: (AnimationConfig) -> Unit,
-    onOpenOverlaySettings: () -> Unit
+    onUpdateConfig: (AnimationConfig) -> Unit
 ) {
     var showJsonEditor by remember { mutableStateOf(false) }
     var jsonDraft by remember(config) { mutableStateOf(config.toJsonString()) }
@@ -1046,7 +1036,7 @@ private fun WorkspaceEffectsEditor(
             ) {
                 OutlinedButton(
                     onClick = {
-                        onUpdateConfig(AnimationConfig.USER_BEZIER_PRESET.copy(useSystemOverlay = config.useSystemOverlay))
+                        onUpdateConfig(AnimationConfig.USER_BEZIER_PRESET)
                         jsonStatus = "Loaded default JSON Bezier preset"
                     },
                     modifier = Modifier
@@ -1101,7 +1091,6 @@ private fun WorkspaceEffectsEditor(
                             if (parsed != null) {
                                 onUpdateConfig(
                                     parsed.copy(
-                                        useSystemOverlay = config.useSystemOverlay,
                                         useJsonBezierCurves = true
                                     )
                                 )
@@ -1119,7 +1108,7 @@ private fun WorkspaceEffectsEditor(
         }
 
         LabSectionCard(
-            title = "Workspace Depth, Recoil & Overlay",
+            title = "Workspace Depth & Recoil",
             subtitle = "Shared background response behind both Open and Close transitions"
         ) {
         LabSliderRow(
@@ -1178,64 +1167,6 @@ private fun WorkspaceEffectsEditor(
                 onCheckedChange = { onUpdateConfig(config.copy(stretchIconWithWindow = it)) },
                 modifier = Modifier.testTag("anim_switch_stretch_icon")
             )
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.overlay_transition_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "Render morph window above launching and returning apps",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(
-                checked = config.useSystemOverlay,
-                onCheckedChange = { enabled ->
-                    onUpdateConfig(config.copy(useSystemOverlay = enabled))
-                    if (enabled && !isOverlayPermissionGranted) {
-                        onOpenOverlaySettings()
-                    }
-                },
-                modifier = Modifier.testTag("anim_switch_overlay")
-            )
-        }
-
-        if (config.useSystemOverlay && !isOverlayPermissionGranted) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Grant Display over other apps to use overlay mode",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        onClick = onOpenOverlaySettings,
-                        modifier = Modifier.testTag("anim_lab_grant_overlay")
-                    ) {
-                        Text(stringResource(R.string.grant_overlay_cta))
-                    }
-                }
-            }
         }
         }
     }

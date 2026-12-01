@@ -48,7 +48,7 @@ enum class AnimationSpeed(
     val durationMs: Int
 ) {
     FAST(stiffness = 620f, dampingRatio = 0.94f, durationMs = 240),
-    BALANCED(stiffness = 420f, dampingRatio = 0.92f, durationMs = 340),
+    BALANCED(stiffness = 420f, dampingRatio = 0.92f, durationMs = 439),
     SMOOTH(stiffness = 290f, dampingRatio = 0.90f, durationMs = 460);
 
     companion object {
@@ -116,7 +116,6 @@ class LauncherPreferences(context: Context) {
         val ANIM_BLUR_DP = floatPreferencesKey("anim_blur_dp")
         val ANIM_WALLPAPER_SCALE = floatPreferencesKey("anim_wallpaper_scale")
         val ANIM_STRETCH_ICON = booleanPreferencesKey("anim_stretch_icon")
-        val USE_SYSTEM_OVERLAY = booleanPreferencesKey("use_system_overlay_transition")
         val ANIM_MOTION_BLUR = floatPreferencesKey("anim_motion_blur_strength")
         val ANIM_HOME_RECOIL = floatPreferencesKey("anim_home_recoil_strength")
         val ANIM_CLOSING_ARC_LIFT = floatPreferencesKey("anim_closing_arc_lift_dp")
@@ -245,6 +244,7 @@ class LauncherPreferences(context: Context) {
         val INITIAL_SEED_COMPLETED = booleanPreferencesKey("initial_seed_completed")
         val PREF_LUNAR_CLOCK_MIGRATED = booleanPreferencesKey("pref_lunar_clock_migrated")
         val PREF_NORMAL_WALLPAPER_DEFAULT_MIGRATED = booleanPreferencesKey("pref_normal_wallpaper_default_migrated")
+        val PREF_CUSTOM_DEFAULT_ANIM_V2_MIGRATED = booleanPreferencesKey("pref_custom_default_anim_v2_migrated")
         val APP_TRANSITION_SCREENSHOTS_JSON = stringPreferencesKey("app_transition_screenshots_json")
     }
 
@@ -252,49 +252,54 @@ class LauncherPreferences(context: Context) {
         val recentRaw = prefs[Keys.RECENT_COMPONENTS].orEmpty()
         val recentList = if (recentRaw.isBlank()) emptyList() else recentRaw.split("|").filter { it.isNotBlank() }
         val speed = AnimationSpeed.fromName(prefs[Keys.ANIMATION_SPEED])
-        val animConfig = AnimationConfig(
-            curve = AnimationCurve.fromName(prefs[Keys.ANIM_CURVE]),
-            durationMs = (prefs[Keys.ANIM_DURATION_MS] ?: speed.durationMs).coerceIn(150, 1000),
-            stiffness = (prefs[Keys.ANIM_STIFFNESS] ?: speed.stiffness).coerceIn(120f, 950f),
-            dampingRatio = (prefs[Keys.ANIM_DAMPING] ?: speed.dampingRatio).coerceIn(0.50f, 1.05f),
-            widthPercent = (prefs[Keys.ANIM_WIDTH_PCT] ?: 1.0f).coerceIn(0.30f, 1.0f),
-            heightPercent = (prefs[Keys.ANIM_HEIGHT_PCT] ?: 1.0f).coerceIn(0.30f, 1.0f),
-            posXOffset = (prefs[Keys.ANIM_POS_X] ?: 0.0f).coerceIn(-1.0f, 1.0f),
-            posYOffset = (prefs[Keys.ANIM_POS_Y] ?: 0.0f).coerceIn(-1.0f, 1.0f),
-            iconCornerDp = (prefs[Keys.ANIM_ICON_CORNER] ?: 16f).coerceIn(0f, 32f),
-            windowCornerDp = (prefs[Keys.ANIM_WINDOW_CORNER] ?: 28f).coerceIn(0f, 44f),
-            gridZoom = (prefs[Keys.ANIM_GRID_ZOOM] ?: 0.94f).coerceIn(0.78f, 1.05f),
-            blurRadiusDp = (prefs[Keys.ANIM_BLUR_DP] ?: 10f).coerceIn(0f, 32f),
-            wallpaperScale = (prefs[Keys.ANIM_WALLPAPER_SCALE] ?: 1.08f).coerceIn(1.0f, 1.25f),
-            stretchIconWithWindow = prefs[Keys.ANIM_STRETCH_ICON] ?: true,
-            useSystemOverlay = prefs[Keys.USE_SYSTEM_OVERLAY] ?: false,
-            motionBlurStrength = (prefs[Keys.ANIM_MOTION_BLUR] ?: 0.85f).coerceIn(0f, 1.5f),
-            closeCurve = AnimationCurve.fromName(prefs[Keys.ANIM_CLOSE_CURVE]),
-            closeDurationMs = (prefs[Keys.ANIM_CLOSE_DURATION_MS] ?: 300).coerceIn(150, 1000),
-            closeStiffness = (prefs[Keys.ANIM_CLOSE_STIFFNESS] ?: 500f).coerceIn(120f, 950f),
-            closeDampingRatio = (prefs[Keys.ANIM_CLOSE_DAMPING] ?: 0.84f).coerceIn(0.50f, 1.05f),
-            closeWidthPercent = (prefs[Keys.ANIM_CLOSE_WIDTH_PCT] ?: 1.0f).coerceIn(0.30f, 1.0f),
-            closeHeightPercent = (prefs[Keys.ANIM_CLOSE_HEIGHT_PCT] ?: 1.0f).coerceIn(0.30f, 1.0f),
-            closePosXOffset = (prefs[Keys.ANIM_CLOSE_POS_X] ?: 0.0f).coerceIn(-1.0f, 1.0f),
-            closePosYOffset = (prefs[Keys.ANIM_CLOSE_POS_Y] ?: 0.0f).coerceIn(-1.0f, 1.0f),
-            closeWindowCornerDp = (prefs[Keys.ANIM_CLOSE_WINDOW_CORNER] ?: 36f).coerceIn(0f, 48f),
-            closeMotionBlurStrength = (prefs[Keys.ANIM_CLOSE_MOTION_BLUR] ?: 1.05f).coerceIn(0f, 1.5f),
-            closingArcLiftDp = (prefs[Keys.ANIM_CLOSING_ARC_LIFT] ?: 38f).coerceIn(0f, 84f),
-            closeTrackNavSwipeX = prefs[Keys.ANIM_CLOSE_TRACK_NAV_SWIPE_X] ?: true,
-            closeSwipeFollowStrength = (prefs[Keys.ANIM_CLOSE_SWIPE_FOLLOW_STRENGTH] ?: 1.0f).coerceIn(0f, 1.5f),
-            homeRecoilStrength = (prefs[Keys.ANIM_HOME_RECOIL] ?: 0.65f).coerceIn(0f, 1.0f)
-        )
-        val rawJsonAnim = prefs[Keys.ANIM_JSON_CURVES]
-        val finalAnimConfig = if (!rawJsonAnim.isNullOrBlank()) {
-            (AnimationConfig.fromJsonString(rawJsonAnim, animConfig) ?: animConfig).copy(
-                useJsonBezierCurves = prefs[Keys.ANIM_USE_BEZIER] ?: true,
-                appLaunchAnimationEnabled = prefs[Keys.ANIM_LAUNCH_ENABLED] ?: true
-            )
+        val animDefault = AnimationConfig.DEFAULT
+        val shouldMigrateAnimDefaults = prefs[Keys.PREF_CUSTOM_DEFAULT_ANIM_V2_MIGRATED] != true
+        val finalAnimConfig = if (shouldMigrateAnimDefaults) {
+            animDefault
         } else {
-            animConfig.copy(
-                useJsonBezierCurves = prefs[Keys.ANIM_USE_BEZIER] ?: false,
-                appLaunchAnimationEnabled = prefs[Keys.ANIM_LAUNCH_ENABLED] ?: true
+            val animConfig = AnimationConfig(
+                curve = AnimationCurve.fromName(prefs[Keys.ANIM_CURVE], animDefault.curve),
+                durationMs = (prefs[Keys.ANIM_DURATION_MS] ?: animDefault.durationMs).coerceIn(150, 1000),
+                stiffness = (prefs[Keys.ANIM_STIFFNESS] ?: speed.stiffness).coerceIn(120f, 950f),
+                dampingRatio = (prefs[Keys.ANIM_DAMPING] ?: speed.dampingRatio).coerceIn(0.50f, 1.05f),
+                widthPercent = (prefs[Keys.ANIM_WIDTH_PCT] ?: animDefault.widthPercent).coerceIn(0.30f, 1.0f),
+                heightPercent = (prefs[Keys.ANIM_HEIGHT_PCT] ?: animDefault.heightPercent).coerceIn(0.30f, 1.0f),
+                posXOffset = (prefs[Keys.ANIM_POS_X] ?: animDefault.posXOffset).coerceIn(-1.0f, 1.0f),
+                posYOffset = (prefs[Keys.ANIM_POS_Y] ?: animDefault.posYOffset).coerceIn(-1.0f, 1.0f),
+                iconCornerDp = (prefs[Keys.ANIM_ICON_CORNER] ?: animDefault.iconCornerDp).coerceIn(0f, 32f),
+                windowCornerDp = (prefs[Keys.ANIM_WINDOW_CORNER] ?: animDefault.windowCornerDp).coerceIn(0f, 44f),
+                gridZoom = (prefs[Keys.ANIM_GRID_ZOOM] ?: animDefault.gridZoom).coerceIn(0.78f, 1.05f),
+                blurRadiusDp = (prefs[Keys.ANIM_BLUR_DP] ?: animDefault.blurRadiusDp).coerceIn(0f, 32f),
+                wallpaperScale = (prefs[Keys.ANIM_WALLPAPER_SCALE] ?: animDefault.wallpaperScale).coerceIn(1.0f, 1.25f),
+                stretchIconWithWindow = prefs[Keys.ANIM_STRETCH_ICON] ?: animDefault.stretchIconWithWindow,
+                motionBlurStrength = (prefs[Keys.ANIM_MOTION_BLUR] ?: animDefault.motionBlurStrength).coerceIn(0f, 1.5f),
+                closeCurve = AnimationCurve.fromName(prefs[Keys.ANIM_CLOSE_CURVE], animDefault.closeCurve),
+                closeDurationMs = (prefs[Keys.ANIM_CLOSE_DURATION_MS] ?: animDefault.closeDurationMs).coerceIn(150, 1000),
+                closeStiffness = (prefs[Keys.ANIM_CLOSE_STIFFNESS] ?: animDefault.closeStiffness).coerceIn(120f, 950f),
+                closeDampingRatio = (prefs[Keys.ANIM_CLOSE_DAMPING] ?: animDefault.closeDampingRatio).coerceIn(0.50f, 1.05f),
+                closeWidthPercent = (prefs[Keys.ANIM_CLOSE_WIDTH_PCT] ?: animDefault.closeWidthPercent).coerceIn(0.30f, 1.0f),
+                closeHeightPercent = (prefs[Keys.ANIM_CLOSE_HEIGHT_PCT] ?: animDefault.closeHeightPercent).coerceIn(0.30f, 1.0f),
+                closePosXOffset = (prefs[Keys.ANIM_CLOSE_POS_X] ?: animDefault.closePosXOffset).coerceIn(-1.0f, 1.0f),
+                closePosYOffset = (prefs[Keys.ANIM_CLOSE_POS_Y] ?: animDefault.closePosYOffset).coerceIn(-1.0f, 1.0f),
+                closeWindowCornerDp = (prefs[Keys.ANIM_CLOSE_WINDOW_CORNER] ?: animDefault.closeWindowCornerDp).coerceIn(0f, 48f),
+                closeMotionBlurStrength = (prefs[Keys.ANIM_CLOSE_MOTION_BLUR] ?: animDefault.closeMotionBlurStrength).coerceIn(0f, 1.5f),
+                closingArcLiftDp = (prefs[Keys.ANIM_CLOSING_ARC_LIFT] ?: animDefault.closingArcLiftDp).coerceIn(0f, 84f),
+                closeTrackNavSwipeX = prefs[Keys.ANIM_CLOSE_TRACK_NAV_SWIPE_X] ?: animDefault.closeTrackNavSwipeX,
+                closeSwipeFollowStrength = (prefs[Keys.ANIM_CLOSE_SWIPE_FOLLOW_STRENGTH] ?: animDefault.closeSwipeFollowStrength).coerceIn(0f, 1.5f),
+                homeRecoilStrength = (prefs[Keys.ANIM_HOME_RECOIL] ?: animDefault.homeRecoilStrength).coerceIn(0f, 1.0f)
             )
+            val rawJsonAnim = prefs[Keys.ANIM_JSON_CURVES]
+            if (!rawJsonAnim.isNullOrBlank()) {
+                (AnimationConfig.fromJsonString(rawJsonAnim, animConfig) ?: animConfig).copy(
+                    useJsonBezierCurves = prefs[Keys.ANIM_USE_BEZIER] ?: true,
+                    appLaunchAnimationEnabled = prefs[Keys.ANIM_LAUNCH_ENABLED] ?: true
+                )
+            } else {
+                animConfig.copy(
+                    useJsonBezierCurves = prefs[Keys.ANIM_USE_BEZIER] ?: false,
+                    appLaunchAnimationEnabled = prefs[Keys.ANIM_LAUNCH_ENABLED] ?: true
+                )
+            }
         }
         val storedSuperWallpaperRaw = prefs[Keys.CUST_SUPER_WALLPAPER]
         val shouldMigrateToNormalWallpaper = prefs[Keys.PREF_NORMAL_WALLPAPER_DEFAULT_MIGRATED] != true &&
@@ -498,6 +503,7 @@ class LauncherPreferences(context: Context) {
             it[Keys.ANIM_STIFFNESS] = speed.stiffness
             it[Keys.ANIM_DAMPING] = speed.dampingRatio
             it[Keys.ANIM_DURATION_MS] = speed.durationMs
+            it[Keys.PREF_CUSTOM_DEFAULT_ANIM_V2_MIGRATED] = true
         }
     }
 
@@ -517,7 +523,6 @@ class LauncherPreferences(context: Context) {
             it[Keys.ANIM_BLUR_DP] = config.blurRadiusDp.coerceIn(0f, 32f)
             it[Keys.ANIM_WALLPAPER_SCALE] = config.wallpaperScale.coerceIn(1.0f, 1.25f)
             it[Keys.ANIM_STRETCH_ICON] = config.stretchIconWithWindow
-            it[Keys.USE_SYSTEM_OVERLAY] = config.useSystemOverlay
             it[Keys.ANIM_MOTION_BLUR] = config.motionBlurStrength.coerceIn(0f, 1.5f)
             it[Keys.ANIM_HOME_RECOIL] = config.homeRecoilStrength.coerceIn(0f, 1.0f)
             it[Keys.ANIM_CLOSING_ARC_LIFT] = config.closingArcLiftDp.coerceIn(0f, 84f)
@@ -536,6 +541,7 @@ class LauncherPreferences(context: Context) {
             it[Keys.ANIM_USE_BEZIER] = config.useJsonBezierCurves
             it[Keys.ANIM_LAUNCH_ENABLED] = config.appLaunchAnimationEnabled
             it[Keys.ANIM_JSON_CURVES] = config.toJsonString()
+            it[Keys.PREF_CUSTOM_DEFAULT_ANIM_V2_MIGRATED] = true
         }
     }
 
@@ -647,10 +653,6 @@ class LauncherPreferences(context: Context) {
         dataStore.edit {
             it[Keys.CUST_TRANSITION_SPEED_SCALE] = scale.coerceIn(0.25f, 2.50f)
         }
-    }
-
-    suspend fun updateUseSystemOverlayTransition(enabled: Boolean) {
-        dataStore.edit { it[Keys.USE_SYSTEM_OVERLAY] = enabled }
     }
 
     suspend fun updateDoubleTapToLock(enabled: Boolean) {

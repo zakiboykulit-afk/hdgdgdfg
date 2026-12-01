@@ -159,7 +159,7 @@ fun HomeWorkspace(
     isSelectionMode: Boolean,
     selectedItemIds: Set<Long>,
     activeEditingWidgetId: Long?,
-    hiddenMorphComponentKeys: Set<String>,
+    hiddenMorphComponentKeysProvider: () -> Set<String> = { emptySet() },
     activeMorphFolderId: Long? = null,
     folderOpenProgressProvider: () -> Float = { 0f },
     onSetEditMode: (Boolean) -> Unit,
@@ -202,7 +202,7 @@ fun HomeWorkspace(
     onDrawerVerticalDragEnd: (Float) -> Unit,
     unlockRevealProgressProvider: () -> Float = { 1f },
     launchTransitionProgressProvider: () -> Float = { 0f },
-    launchOriginRect: Rect? = null,
+    launchOriginRectProvider: () -> Rect? = { null },
     launchRecoilStrength: Float = 0.65f,
     modifier: Modifier = Modifier
 ) {
@@ -960,14 +960,14 @@ fun HomeWorkspace(
                             isSelectionMode = isSelectionMode,
                             selectedItemIds = selectedItemIds,
                             activeEditingWidgetId = activeEditingWidgetId,
-                            hiddenMorphComponentKeys = hiddenMorphComponentKeys,
+                            hiddenMorphComponentKeysProvider = hiddenMorphComponentKeysProvider,
                             activeMorphFolderId = activeMorphFolderId,
                             folderOpenProgressProvider = folderOpenProgressProvider,
                             isMovingWidget = movingWidgetItem != null,
                             dragSession = dragSession,
                             unlockRevealProgressProvider = unlockRevealProgressProvider,
                             launchTransitionProgressProvider = launchTransitionProgressProvider,
-                            launchOriginRect = launchOriginRect,
+                            launchOriginRectProvider = launchOriginRectProvider,
                             launchRecoilStrength = launchRecoilStrength,
                             onGridBoundsChanged = { pIdx, bounds ->
                                 pageGridBounds[pIdx] = bounds
@@ -1268,7 +1268,7 @@ fun HomeWorkspace(
                     isEditMode = isEditMode,
                     isSelectionMode = isSelectionMode,
                     selectedItemIds = selectedItemIds,
-                    hiddenMorphComponentKeys = hiddenMorphComponentKeys,
+                    hiddenMorphComponentKeysProvider = hiddenMorphComponentKeysProvider,
                     appsRepository = appsRepository,
                     dragSession = dragSession,
                     dockBoundsInRoot = dockBoundsInRoot,
@@ -1276,7 +1276,7 @@ fun HomeWorkspace(
                     unlockStyle = customization.homeUnlockAnimation,
                     unlockMotionBlur = customization.homeUnlockMotionBlur,
                     launchTransitionProgressProvider = launchTransitionProgressProvider,
-                    launchOriginRect = launchOriginRect,
+                    launchOriginRectProvider = launchOriginRectProvider,
                     launchRecoilStrength = launchRecoilStrength,
                     motionBlurShader = motionBlurShader,
                     onDockPositioned = { dockBoundsInRoot = it.boundsInRoot() },
@@ -1619,14 +1619,14 @@ private fun HomePageGrid(
     isSelectionMode: Boolean,
     selectedItemIds: Set<Long>,
     activeEditingWidgetId: Long?,
-    hiddenMorphComponentKeys: Set<String>,
+    hiddenMorphComponentKeysProvider: () -> Set<String>,
     activeMorphFolderId: Long?,
     folderOpenProgressProvider: () -> Float,
     isMovingWidget: Boolean,
     dragSession: DragSession?,
     unlockRevealProgressProvider: () -> Float,
     launchTransitionProgressProvider: () -> Float,
-    launchOriginRect: Rect?,
+    launchOriginRectProvider: () -> Rect?,
     launchRecoilStrength: Float,
     onGridBoundsChanged: (Int, androidx.compose.ui.geometry.Rect) -> Unit,
     onEmptyTap: (Int, Int) -> Unit,
@@ -1663,8 +1663,10 @@ private fun HomePageGrid(
         modifier = modifier
             .onGloballyPositioned {
                 val b = it.boundsInRoot()
-                localBounds = b
-                onGridBoundsChanged(pageIndex, b)
+                if (b != localBounds) {
+                    localBounds = b
+                    onGridBoundsChanged(pageIndex, b)
+                }
             }
             .pointerInput(pageIndex, cols, rows, isMovingWidget, isEditMode, isSelectionMode, activeEditingWidgetId) {
                 detectTapGestures(
@@ -1870,7 +1872,7 @@ private fun HomePageGrid(
                                 },
                                 onLongClick = null,
                                 modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                    val isHiddenMorph = resolvedApp.componentKey in hiddenMorphComponentKeys
+                                    val isHiddenMorph = resolvedApp.componentKey in hiddenMorphComponentKeysProvider()
                                     var netAlpha = if (isHiddenMorph) 0f else 1f
                                     var netTx = 0f
                                     var netTy = 0f
@@ -1921,7 +1923,7 @@ private fun HomePageGrid(
 
                                     // Neighboring icon recoil while another app opens/closes
                                     val launchP = launchTransitionProgressProvider().coerceIn(0f, 1f)
-                                    val lRect = launchOriginRect
+                                    val lRect = launchOriginRectProvider()
                                     val tCenter = tileCenterHolder.offset
                                     if (!isHiddenMorph && launchP > 0.005f && lRect != null && tCenter != null && launchRecoilStrength > 0.01f) {
                                         val dx = tCenter.x - lRect.exactCenterX()
@@ -2322,7 +2324,7 @@ private fun DockBar(
     isEditMode: Boolean,
     isSelectionMode: Boolean,
     selectedItemIds: Set<Long>,
-    hiddenMorphComponentKeys: Set<String>,
+    hiddenMorphComponentKeysProvider: () -> Set<String>,
     appsRepository: SystemAppsRepository,
     dragSession: DragSession?,
     dockBoundsInRoot: androidx.compose.ui.geometry.Rect?,
@@ -2330,7 +2332,7 @@ private fun DockBar(
     unlockStyle: HomeUnlockAnimationStyle,
     unlockMotionBlur: Boolean,
     launchTransitionProgressProvider: () -> Float,
-    launchOriginRect: Rect?,
+    launchOriginRectProvider: () -> Rect?,
     launchRecoilStrength: Float,
     motionBlurShader: RuntimeShader?,
     onDockPositioned: (LayoutCoordinates) -> Unit,
@@ -2525,12 +2527,12 @@ private fun DockBar(
                                     },
                                     onLongClick = null,
                                     modifier = Modifier.graphicsLayer {
-                                        val isHiddenMorph = app.componentKey in hiddenMorphComponentKeys
+                                        val isHiddenMorph = app.componentKey in hiddenMorphComponentKeysProvider()
                                         alpha = if (isHiddenMorph) 0f else 1f
                                         var sc = if (isSelected) 0.92f else 1f
                                         var tx = 0f
                                         val launchP = launchTransitionProgressProvider().coerceIn(0f, 1f)
-                                        val lRect = launchOriginRect
+                                        val lRect = launchOriginRectProvider()
                                         val dCenter = dockCenterHolder.offset
                                         if (!isHiddenMorph && launchP > 0.005f && lRect != null && dCenter != null && launchRecoilStrength > 0.01f) {
                                             val dx = dCenter.x - lRect.exactCenterX()

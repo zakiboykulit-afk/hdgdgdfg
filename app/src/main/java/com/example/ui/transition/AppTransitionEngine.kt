@@ -9,16 +9,12 @@ import android.os.Bundle
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -45,9 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -99,15 +96,13 @@ class ActiveWindowTransition(
     var phase by mutableStateOf(TransitionPhase.OPENING)
     var isClosingParabolic by mutableStateOf(false)
     var closeSwipeBiasX by mutableFloatStateOf(0f)
-    var isRenderedViaSystemOverlay by mutableStateOf(false)
     var hasLaunchedExternal by mutableStateOf(false)
     var job: Job? = null
 }
 
 @Stable
 class AppTransitionController(
-    private val scope: CoroutineScope,
-    private val systemOverlayManager: SystemOverlayTransitionManager? = null
+    private val scope: CoroutineScope
 ) {
     private var nextWindowId = 1L
 
@@ -127,9 +122,6 @@ class AppTransitionController(
 
     val originRect: Rect?
         get() = activeWindow?.originRect
-
-    val isRenderedViaSystemOverlay: Boolean
-        get() = activeWindow?.isRenderedViaSystemOverlay == true
 
     val progress: State<Float> = derivedStateOf {
         var maxP = 0f
@@ -307,18 +299,6 @@ class AppTransitionController(
             }
         }
 
-        val overlayActive = config.useSystemOverlay &&
-            systemOverlayManager?.startOpen(
-                originRect = resolvedBounds,
-                iconBitmap = androidIconBitmap,
-                screenshotBitmap = androidScreenshotBitmap,
-                surfaceColor = surfaceColorArgb,
-                accentColor = accentColorArgb,
-                config = config,
-                onReadyToLaunchApp = { triggerExternalLaunchOnce() }
-            ) == true
-        newWindow.isRenderedViaSystemOverlay = overlayActive
-
         val animSpec = config.toOpenAnimationSpec()
         newWindow.job = scope.launch {
             newWindow.dissolveAlpha.snapTo(1f)
@@ -327,42 +307,28 @@ class AppTransitionController(
                 newWindow.progressVelocity.floatValue = 0f
             }
 
-            if (overlayActive) {
-                newWindow.progress.animateTo(
-                    targetValue = 1f,
-                    initialVelocity = reclaimedVelocity,
-                    animationSpec = animSpec
-                ) {
-                    newWindow.progressVelocity.floatValue = velocity
-                }
-                newWindow.progressVelocity.floatValue = 0f
-                if (newWindow.phase == TransitionPhase.OPENING) {
-                    newWindow.phase = TransitionPhase.OPENED_EXTERNAL
-                }
-            } else {
-                newWindow.progress.animateTo(
-                    targetValue = 1f,
-                    initialVelocity = reclaimedVelocity,
-                    animationSpec = animSpec
-                ) {
-                    newWindow.progressVelocity.floatValue = velocity
-                    if (!newWindow.hasLaunchedExternal && value >= 0.92f) {
-                        triggerExternalLaunchOnce()
-                    }
-                }
-                newWindow.progressVelocity.floatValue = 0f
-                if (!newWindow.hasLaunchedExternal) {
+            newWindow.progress.animateTo(
+                targetValue = 1f,
+                initialVelocity = reclaimedVelocity,
+                animationSpec = animSpec
+            ) {
+                newWindow.progressVelocity.floatValue = velocity
+                if (!newWindow.hasLaunchedExternal && value >= 0.92f) {
                     triggerExternalLaunchOnce()
                 }
-                if (newWindow.phase == TransitionPhase.OPENING) {
-                    newWindow.phase = TransitionPhase.DISSOLVING
-                    newWindow.dissolveAlpha.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = 180)
-                    )
-                    if (newWindow.phase == TransitionPhase.DISSOLVING) {
-                        newWindow.phase = TransitionPhase.OPENED_EXTERNAL
-                    }
+            }
+            newWindow.progressVelocity.floatValue = 0f
+            if (!newWindow.hasLaunchedExternal) {
+                triggerExternalLaunchOnce()
+            }
+            if (newWindow.phase == TransitionPhase.OPENING) {
+                newWindow.phase = TransitionPhase.DISSOLVING
+                newWindow.dissolveAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 180)
+                )
+                if (newWindow.phase == TransitionPhase.DISSOLVING) {
+                    newWindow.phase = TransitionPhase.OPENED_EXTERNAL
                 }
             }
         }
@@ -381,7 +347,6 @@ class AppTransitionController(
         win.config = config
         win.isClosingParabolic = true
         win.closeSwipeBiasX = 0f
-        win.isRenderedViaSystemOverlay = false
         win.phase = TransitionPhase.CLOSING
 
         val animSpec = config.toCloseAnimationSpec()
@@ -429,18 +394,6 @@ class AppTransitionController(
         }
         topWin.phase = TransitionPhase.CLOSING
 
-        val overlayActive = config.useSystemOverlay &&
-            systemOverlayManager?.startClose(
-                originRect = returnSlot,
-                iconBitmap = topWin.androidIconBitmap,
-                screenshotBitmap = topWin.androidScreenshotBitmap,
-                surfaceColor = topWin.surfaceColorArgb,
-                accentColor = topWin.accentColorArgb,
-                config = config,
-                swipeBiasX = topWin.closeSwipeBiasX
-            ) == true
-        topWin.isRenderedViaSystemOverlay = overlayActive
-
         val animSpec = config.toCloseAnimationSpec()
         topWin.job?.cancel()
         topWin.job = scope.launch {
@@ -452,9 +405,6 @@ class AppTransitionController(
                 topWin.progressVelocity.floatValue = velocity
             }
             topWin.progressVelocity.floatValue = 0f
-            if (overlayActive) {
-                systemOverlayManager?.dismiss()
-            }
             activeWindows.remove(topWin)
         }
     }
@@ -473,19 +423,6 @@ class AppTransitionController(
         win.isClosingParabolic = true
         win.closeSwipeBiasX = 0f
         win.phase = TransitionPhase.CLOSING
-
-        val overlayActive = config.useSystemOverlay &&
-            systemOverlayManager?.startClose(
-                originRect = returnSlot,
-                iconBitmap = win.androidIconBitmap,
-                screenshotBitmap = win.androidScreenshotBitmap,
-                surfaceColor = win.surfaceColorArgb,
-                accentColor = win.accentColorArgb,
-                config = config,
-                swipeBiasX = 0f,
-                fastClose = true
-            ) == true
-        win.isRenderedViaSystemOverlay = overlayActive
 
         val animSpec = config.toFastCloseAnimationSpec()
         win.job?.cancel()
@@ -508,9 +445,6 @@ class AppTransitionController(
                 win.progress.snapTo(0f)
             }
             win.progressVelocity.floatValue = 0f
-            if (overlayActive) {
-                systemOverlayManager?.dismiss()
-            }
             activeWindows.remove(win)
         }
     }
@@ -523,7 +457,6 @@ class AppTransitionController(
         topWin.phase = TransitionPhase.SCRUBBING
         topWin.isClosingParabolic = true
         topWin.closeSwipeBiasX = swipeBiasX.coerceIn(-1f, 1f)
-        topWin.isRenderedViaSystemOverlay = false
         val target = (1f - backProgress * 0.55f).coerceIn(0.32f, 1f)
         scope.launch {
             topWin.dissolveAlpha.snapTo(1f)
@@ -584,7 +517,6 @@ class AppTransitionController(
             win.job?.cancel()
         }
         activeWindows.clear()
-        systemOverlayManager?.dismiss()
     }
 }
 
@@ -597,24 +529,24 @@ fun AppTransitionOverlay(
     if (windows.isEmpty()) return
 
     val hasAnyComposeWindow = windows.any {
-        !it.isRenderedViaSystemOverlay &&
-            it.phase != TransitionPhase.IDLE &&
+        it.phase != TransitionPhase.IDLE &&
             it.phase != TransitionPhase.OPENED_EXTERNAL
     }
     if (!hasAnyComposeWindow) return
 
     val density = LocalDensity.current
+    val densityPx = density.density
     val motionBlurShader = rememberMotionBlurShader()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val fullH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val fallbackSizePx = with(density) { 56.dp.toPx() }
+        val rimStrokeWidthPx = with(density) { 1.2.dp.toPx() }
 
         for (index in 0 until windows.size) {
             val win = windows[index]
-            if (win.isRenderedViaSystemOverlay ||
-                win.phase == TransitionPhase.IDLE ||
+            if (win.phase == TransitionPhase.IDLE ||
                 win.phase == TransitionPhase.OPENED_EXTERNAL
             ) {
                 continue
@@ -626,6 +558,14 @@ fun AppTransitionOverlay(
                 val config = win.config
                 val surfaceColor = remember(win.surfaceColorArgb) { Color(win.surfaceColorArgb) }
                 val accentColor = remember(win.accentColorArgb) { Color(win.accentColorArgb) }
+                val backdropBrush = remember(accentColor, surfaceColor) {
+                    Brush.verticalGradient(listOf(accentColor, surfaceColor))
+                }
+                val chromeCardBrush = remember(accentColor) {
+                    Brush.linearGradient(
+                        listOf(accentColor.copy(alpha = 0.22f), accentColor.copy(alpha = 0.08f))
+                    )
+                }
 
                 val rect = win.originRect
                 val startX = rect?.left?.toFloat() ?: ((fullW - fallbackSizePx) / 2f)
@@ -639,117 +579,93 @@ fun AppTransitionOverlay(
                 val deltaCx = fullW * 0.5f - iconCx
                 val deltaCy = fullH * 0.5f - iconCy
                 val distCenter = hypot(deltaCx, deltaCy).coerceAtLeast(1f)
-
-                val p = win.progress.value
-                val vel = win.progressVelocity.floatValue
-                val dAlpha = win.dissolveAlpha.value
-                val isClosing = win.isClosingParabolic
-
-                config.computeMorphedRect(
-                    startRect = reusableStartRect,
-                    screenW = fullW,
-                    screenH = fullH,
-                    progress = p,
-                    isClosing = isClosing,
-                    outRect = reusableMorphedRect,
-                    swipeBiasX = win.closeSwipeBiasX
-                )
-
-                val currentW = reusableMorphedRect.width().roundToInt().coerceAtLeast(16)
-                val currentH = reusableMorphedRect.height().roundToInt().coerceAtLeast(16)
-                val minEdgeX = minOf(16f, currentW * 0.25f)
-                val minEdgeY = minOf(16f, currentH * 0.25f)
-                val currentX = reusableMorphedRect.left.coerceIn(-(currentW - minEdgeX), (fullW - minEdgeX).coerceAtLeast(0f))
-                val currentY = reusableMorphedRect.top.coerceIn(-(currentH - minEdgeY), (fullH - minEdgeY).coerceAtLeast(0f))
-
-                val pClamped = p.coerceIn(0f, 1f)
-                val cornerPx = with(density) {
-                    config.effectiveCornerDp(pClamped, isClosing).dp.toPx()
-                }
-
-                // Elastic squash & stretch along flight direction proportional to velocity impulse
-                val speedNorm = (abs(vel) / 4.2f).coerceIn(0f, 1f)
-                val stretchEnv = sin(pClamped * PI).toFloat() * (0.055f * speedNorm)
                 val dirXWeight = abs(deltaCx) / distCenter
                 val dirYWeight = abs(deltaCy) / distCenter
-                val cardScaleX = 1f + stretchEnv * (dirXWeight - dirYWeight * 0.45f)
-                val cardScaleY = 1f + stretchEnv * (dirYWeight - dirXWeight * 0.45f)
-
-                // Directional motion blur vector aligned with window travel velocity
-                val activeBlurStrength = config.effectiveMotionBlur(isClosing)
-                val blurPxScalar = speedNorm * activeBlurStrength * 20f * dAlpha
-                val blurDx = if (blurPxScalar > 1.2f) (deltaCx / distCenter) * blurPxScalar * (if (vel < 0f) -1f else 1f) else 0f
-                val blurDy = if (blurPxScalar > 1.2f) (deltaCy / distCenter) * blurPxScalar * (if (vel < 0f) -1f else 1f) else 0f
-                val motionRenderEffect = if (win.phase != TransitionPhase.DISSOLVING && blurPxScalar > 1.2f) {
-                    MotionBlurHelper.buildComposeMotionBlur(
-                        cachedShader = motionBlurShader,
-                        blurDxPx = blurDx,
-                        blurDyPx = blurDy
-                    )
-                } else {
-                    null
-                }
 
                 val screenshot = win.screenshot
                 val hasScreenshot = screenshot != null
-
-                val surfaceAlpha = if (isClosing) {
-                    (pClamped / 0.22f).coerceIn(0f, 1f)
-                } else {
-                    ((pClamped - 0.05f) / 0.30f).coerceIn(0f, 1f)
-                }
-
-                val iconAlpha = when {
-                    win.phase == TransitionPhase.DISSOLVING -> 0f
-                    hasScreenshot -> (1f - ((pClamped - 0.22f) / 0.36f)).coerceIn(0f, 1f)
-                    isClosing -> (1f - ((pClamped - 0.14f) / 0.44f)).coerceIn(0f, 1f)
-                    else -> (1f - ((pClamped - 0.24f) / 0.46f)).coerceIn(0f, 1f)
-                }
-
-                val screenshotAlpha = if (!hasScreenshot) {
-                    0f
-                } else if (win.phase == TransitionPhase.DISSOLVING) {
-                    1f
-                } else {
-                    ((pClamped - 0.06f) / 0.46f).coerceIn(0f, 1f)
-                }
-
-                val iconLiftScale = if (config.stretchIconWithWindow) {
-                    1f
-                } else {
-                    1f + 0.16f * sin(pClamped * PI).toFloat()
-                }
-
-                val adaptiveTintAlpha = (1f - pClamped * 0.85f).coerceIn(0.06f, 0.36f)
-                val backdropBrush = remember(accentColor, surfaceColor) {
-                    Brush.verticalGradient(listOf(accentColor, surfaceColor))
-                }
+                val icon = win.icon
 
                 Box(
                     modifier = Modifier
                         .layout { measurable, _ ->
+                            val p = win.progress.value
+                            val isClosing = win.isClosingParabolic
+                            config.computeMorphedRect(
+                                startRect = reusableStartRect,
+                                screenW = fullW,
+                                screenH = fullH,
+                                progress = p,
+                                isClosing = isClosing,
+                                outRect = reusableMorphedRect,
+                                swipeBiasX = win.closeSwipeBiasX
+                            )
+                            val currentW = reusableMorphedRect.width().roundToInt().coerceAtLeast(16)
+                            val currentH = reusableMorphedRect.height().roundToInt().coerceAtLeast(16)
                             val placeable = measurable.measure(Constraints.fixed(currentW, currentH))
                             layout(placeable.width, placeable.height) {
                                 placeable.place(0, 0)
                             }
                         }
                         .graphicsLayer {
-                            translationX = currentX
-                            translationY = currentY
-                            scaleX = cardScaleX
-                            scaleY = cardScaleY
+                            val p = win.progress.value
+                            val pClamped = p.coerceIn(0f, 1f)
+                            val vel = win.progressVelocity.floatValue
+                            val dAlpha = win.dissolveAlpha.value
+                            val isClosing = win.isClosingParabolic
+
+                            config.computeMorphedRect(
+                                startRect = reusableStartRect,
+                                screenW = fullW,
+                                screenH = fullH,
+                                progress = p,
+                                isClosing = isClosing,
+                                outRect = reusableMorphedRect,
+                                swipeBiasX = win.closeSwipeBiasX
+                            )
+                            val currentW = reusableMorphedRect.width().coerceAtLeast(16f)
+                            val currentH = reusableMorphedRect.height().coerceAtLeast(16f)
+                            val minEdgeX = minOf(16f, currentW * 0.25f)
+                            val minEdgeY = minOf(16f, currentH * 0.25f)
+                            translationX = reusableMorphedRect.left.coerceIn(-(currentW - minEdgeX), (fullW - minEdgeX).coerceAtLeast(0f))
+                            translationY = reusableMorphedRect.top.coerceIn(-(currentH - minEdgeY), (fullH - minEdgeY).coerceAtLeast(0f))
+
+                            val speedNorm = (abs(vel) / 4.2f).coerceIn(0f, 1f)
+                            val stretchEnv = sin(pClamped * PI).toFloat() * (0.055f * speedNorm)
+                            scaleX = 1f + stretchEnv * (dirXWeight - dirYWeight * 0.45f)
+                            scaleY = 1f + stretchEnv * (dirYWeight - dirXWeight * 0.45f)
                             alpha = dAlpha
-                            shadowElevation = (18f * density.density * (1f - pClamped * 0.48f) * dAlpha).coerceAtLeast(0f)
+
+                            val cornerPx = config.effectiveCornerDp(pClamped, isClosing) * densityPx
                             shape = RoundedCornerShape(cornerPx)
                             clip = true
-                            renderEffect = motionRenderEffect
+
+                            val activeBlurStrength = config.effectiveMotionBlur(isClosing)
+                            val blurPxScalar = speedNorm * activeBlurStrength * 20f * dAlpha
+                            renderEffect = if (win.phase != TransitionPhase.DISSOLVING && blurPxScalar > 1.2f) {
+                                val sign = if (vel < 0f) -1f else 1f
+                                MotionBlurHelper.buildComposeMotionBlur(
+                                    cachedShader = motionBlurShader,
+                                    blurDxPx = (deltaCx / distCenter) * blurPxScalar * sign,
+                                    blurDyPx = (deltaCy / distCenter) * blurPxScalar * sign
+                                )
+                            } else {
+                                null
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = surfaceAlpha }
+                            .graphicsLayer {
+                                val pClamped = win.progress.value.coerceIn(0f, 1f)
+                                alpha = if (win.isClosingParabolic) {
+                                    (pClamped / 0.22f).coerceIn(0f, 1f)
+                                } else {
+                                    ((pClamped - 0.05f) / 0.30f).coerceIn(0f, 1f)
+                                }
+                            }
                             .background(surfaceColor)
                     )
 
@@ -757,22 +673,41 @@ fun AppTransitionOverlay(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { alpha = surfaceAlpha * adaptiveTintAlpha }
+                                .graphicsLayer {
+                                    val pClamped = win.progress.value.coerceIn(0f, 1f)
+                                    val surfaceAlpha = if (win.isClosingParabolic) {
+                                        (pClamped / 0.22f).coerceIn(0f, 1f)
+                                    } else {
+                                        ((pClamped - 0.05f) / 0.30f).coerceIn(0f, 1f)
+                                    }
+                                    val adaptiveTintAlpha = (1f - pClamped * 0.85f).coerceIn(0.06f, 0.36f)
+                                    alpha = surfaceAlpha * adaptiveTintAlpha
+                                }
                                 .background(backdropBrush)
                         )
                     }
 
-                    val uiChromeAlpha = ((pClamped - 0.26f) / 0.42f).coerceIn(0f, 1f) * surfaceAlpha
-                    if (!hasScreenshot && config.advancedTexture && uiChromeAlpha > 0.02f && win.phase != TransitionPhase.DISSOLVING) {
-                        val contentParallax = lerp(0.88f, 1f, pClamped)
+                    if (!hasScreenshot && config.advancedTexture) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 20.dp, vertical = 28.dp)
                                 .graphicsLayer {
-                                    alpha = uiChromeAlpha * 0.85f
-                                    scaleX = contentParallax
-                                    scaleY = contentParallax
+                                    if (win.phase == TransitionPhase.DISSOLVING) {
+                                        alpha = 0f
+                                    } else {
+                                        val pClamped = win.progress.value.coerceIn(0f, 1f)
+                                        val surfaceAlpha = if (win.isClosingParabolic) {
+                                            (pClamped / 0.22f).coerceIn(0f, 1f)
+                                        } else {
+                                            ((pClamped - 0.05f) / 0.30f).coerceIn(0f, 1f)
+                                        }
+                                        val uiChromeAlpha = ((pClamped - 0.26f) / 0.42f).coerceIn(0f, 1f) * surfaceAlpha
+                                        alpha = if (uiChromeAlpha > 0.02f) uiChromeAlpha * 0.85f else 0f
+                                        val contentParallax = lerp(0.88f, 1f, pClamped)
+                                        scaleX = contentParallax
+                                        scaleY = contentParallax
+                                    }
                                 },
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -799,11 +734,7 @@ fun AppTransitionOverlay(
                                     .fillMaxWidth()
                                     .height(84.dp)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(accentColor.copy(alpha = 0.22f), accentColor.copy(alpha = 0.08f))
-                                        )
-                                    )
+                                    .background(chromeCardBrush)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             repeat(2) {
@@ -818,65 +749,88 @@ fun AppTransitionOverlay(
                         }
                     }
 
-                    val icon = win.icon
-                    if (icon != null && iconAlpha > 0.01f && win.phase != TransitionPhase.DISSOLVING) {
-                        if (config.stretchIconWithWindow) {
-                            Image(
-                                bitmap = icon,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        alpha = iconAlpha
-                                        scaleX = iconLiftScale
-                                        scaleY = iconLiftScale
-                                    },
-                                contentScale = ContentScale.FillBounds
-                            )
+                    if (icon != null) {
+                        val iconModifier = if (config.stretchIconWithWindow) {
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (win.phase == TransitionPhase.DISSOLVING) {
+                                        alpha = 0f
+                                    } else {
+                                        val pClamped = win.progress.value.coerceIn(0f, 1f)
+                                        alpha = when {
+                                            hasScreenshot -> (1f - ((pClamped - 0.22f) / 0.36f)).coerceIn(0f, 1f)
+                                            win.isClosingParabolic -> (1f - ((pClamped - 0.14f) / 0.44f)).coerceIn(0f, 1f)
+                                            else -> (1f - ((pClamped - 0.24f) / 0.46f)).coerceIn(0f, 1f)
+                                        }
+                                    }
+                                }
                         } else {
-                            val startMinDp = with(density) { minOf(startW, startH).toDp() }
-                            val iconSizeDp = lerp(startMinDp.value, 76f, pClamped).dp
-                            Image(
-                                bitmap = icon,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(iconSizeDp)
-                                    .graphicsLayer {
-                                        alpha = iconAlpha
-                                        scaleX = iconLiftScale
-                                        scaleY = iconLiftScale
-                                    },
-                                contentScale = ContentScale.Fit
-                            )
+                            val startMinDpVal = minOf(startW, startH) / densityPx
+                            Modifier
+                                .size(76.dp)
+                                .graphicsLayer {
+                                    if (win.phase == TransitionPhase.DISSOLVING) {
+                                        alpha = 0f
+                                    } else {
+                                        val pClamped = win.progress.value.coerceIn(0f, 1f)
+                                        alpha = when {
+                                            hasScreenshot -> (1f - ((pClamped - 0.22f) / 0.36f)).coerceIn(0f, 1f)
+                                            win.isClosingParabolic -> (1f - ((pClamped - 0.14f) / 0.44f)).coerceIn(0f, 1f)
+                                            else -> (1f - ((pClamped - 0.24f) / 0.46f)).coerceIn(0f, 1f)
+                                        }
+                                        val iconLiftScale = 1f + 0.16f * sin(pClamped * PI).toFloat()
+                                        val s = (lerp(startMinDpVal, 76f, pClamped) / 76f) * iconLiftScale
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                }
                         }
+                        Image(
+                            bitmap = icon,
+                            contentDescription = null,
+                            modifier = iconModifier,
+                            contentScale = if (config.stretchIconWithWindow) ContentScale.FillBounds else ContentScale.Fit
+                        )
                     }
 
-                    if (screenshot != null && screenshotAlpha > 0.01f) {
+                    if (screenshot != null) {
                         Image(
                             bitmap = screenshot,
                             contentDescription = null,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { alpha = screenshotAlpha },
+                                .graphicsLayer {
+                                    alpha = if (win.phase == TransitionPhase.DISSOLVING) {
+                                        1f
+                                    } else {
+                                        val pClamped = win.progress.value.coerceIn(0f, 1f)
+                                        ((pClamped - 0.06f) / 0.46f).coerceIn(0f, 1f)
+                                    }
+                                },
                             contentScale = ContentScale.FillBounds
                         )
                     }
 
-                    if (pClamped < 0.96f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .border(
-                                    width = 1.2.dp,
-                                    brush = Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.45f * surfaceAlpha * (1f - pClamped * 0.65f)),
-                                            Color.White.copy(alpha = 0.14f * surfaceAlpha * (1f - pClamped * 0.7f))
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(cornerPx)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val pClamped = win.progress.value.coerceIn(0f, 1f)
+                        if (pClamped < 0.96f) {
+                            val surfaceAlpha = if (win.isClosingParabolic) {
+                                (pClamped / 0.22f).coerceIn(0f, 1f)
+                            } else {
+                                ((pClamped - 0.05f) / 0.30f).coerceIn(0f, 1f)
+                            }
+                            val rimAlpha = (0.30f * surfaceAlpha * (1f - pClamped * 0.65f)).coerceIn(0f, 1f)
+                            if (rimAlpha > 0.01f) {
+                                val cornerPx = config.effectiveCornerDp(pClamped, win.isClosingParabolic) * densityPx
+                                drawRoundRect(
+                                    color = Color.White,
+                                    alpha = rimAlpha,
+                                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                    style = Stroke(width = rimStrokeWidthPx)
                                 )
-                        )
+                            }
+                        }
                     }
                 }
             }
