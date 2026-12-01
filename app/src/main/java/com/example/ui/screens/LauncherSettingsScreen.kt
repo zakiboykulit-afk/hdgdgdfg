@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDone
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -104,6 +106,9 @@ import com.example.ui.components.FullscreenLiveSwipeDemoOverlay
 import com.example.ui.components.IconSizeAndCornerPreviewCard
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.SuitesDualPreviewCard
+import com.example.ui.customization.AppLanguage
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.GoogleSansFamily
 import com.example.ui.theme.GoogleSansTextFamily
 import com.example.ui.transition.AnimationConfig
@@ -113,7 +118,9 @@ enum class SettingsSubView(val title: String) {
     OVERVIEW("Settings"),
     DESKTOP_AND_GRID("Home screen"),
     SUPER_WALLPAPERS_AND_LOCK("Wallpaper & lock screen"),
+    TRANSPARENT_WALLPAPER("Transparent wallpaper"),
     ANIMATIONS_AND_MOTION("App animation"),
+    LANGUAGE("Language"),
     GESTURES_AND_LOCKING("Gestures & lock"),
     APPEARANCE_AND_DRAWER("Drawer & labels"),
     HIDDEN_APPS("Hidden apps"),
@@ -186,6 +193,8 @@ fun LauncherSettingsScreen(
     onUpdateAutoFocusSearch: (Boolean) -> Unit,
     onUpdateWallpaperScrim: (Float) -> Unit,
     onUnhideApp: (String) -> Unit,
+    onSelectAppLanguage: (AppLanguage) -> Unit = {},
+    onUpdateTransparentWallpaper: (Boolean) -> Unit = {},
     signedInEmail: String? = null,
     signedInDisplayName: String? = null,
     isAuthBusy: Boolean = false,
@@ -200,6 +209,7 @@ fun LauncherSettingsScreen(
     onRestoreFromCloud: () -> Unit = {},
     onNavigateBack: () -> Unit
 ) {
+    val appStrings = LocalAppStrings.current
     var currentSubView by remember { mutableStateOf(SettingsSubView.OVERVIEW) }
     var searchQuery by remember { mutableStateOf("") }
     val overviewScrollState = rememberScrollState()
@@ -241,6 +251,7 @@ fun LauncherSettingsScreen(
                         scrollState = overviewScrollState,
                         searchQuery = searchQuery,
                         settings = settings,
+                        appStrings = appStrings,
                         hiddenAppsCount = hiddenApps.size,
                         isDefaultLauncher = isDefaultLauncher,
                         isAccessibilityLockEnabled = isAccessibilityLockEnabled,
@@ -279,6 +290,12 @@ fun LauncherSettingsScreen(
                         onOpenCustomizationStudio = onOpenCustomizationStudio,
                         onUpdateWallpaperScrim = onUpdateWallpaperScrim
                     )
+                    SettingsSubView.TRANSPARENT_WALLPAPER -> TransparentWallpaperSubView(
+                        settings = settings,
+                        onUpdateTransparentWallpaper = onUpdateTransparentWallpaper,
+                        onUpdateWallpaperScrim = onUpdateWallpaperScrim,
+                        onOpenWallpaperPicker = onOpenWallpaperPicker
+                    )
                     SettingsSubView.ANIMATIONS_AND_MOTION -> AnimationsAndMotionSubView(
                         settings = settings,
                         labOriginSlot = labOriginSlot,
@@ -287,6 +304,11 @@ fun LauncherSettingsScreen(
                         onUpdateAnimationSpeed = onUpdateAnimationSpeed,
                         onUpdateTransitionSpeedScale = onUpdateTransitionSpeedScale,
                         onOpenFullscreenSwipeDemo = { showFullscreenSwipeDemo = true }
+                    )
+                    SettingsSubView.LANGUAGE -> LanguageSubView(
+                        selectedLanguage = settings.customization.appLanguage,
+                        appStrings = appStrings,
+                        onSelectLanguage = onSelectAppLanguage
                     )
                     SettingsSubView.GESTURES_AND_LOCKING -> GesturesAndLockingSubView(
                         settings = settings,
@@ -385,12 +407,18 @@ fun LauncherSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val barLabel = if (currentSubView != SettingsSubView.OVERVIEW) {
-                            currentSubView.title
-                        } else if (overviewScrollState.value > 90) {
-                            "Settings"
-                        } else {
-                            "Folio Home"
+                        val barLabel = when (currentSubView) {
+                            SettingsSubView.OVERVIEW ->
+                                if (overviewScrollState.value > 90) appStrings.settingsTitle else "CrystalOSLauncher"
+                            SettingsSubView.DESKTOP_AND_GRID -> appStrings.rowHomeScreenTitle
+                            SettingsSubView.SUPER_WALLPAPERS_AND_LOCK -> appStrings.rowWallpaperLockTitle
+                            SettingsSubView.TRANSPARENT_WALLPAPER -> "Transparent wallpaper"
+                            SettingsSubView.ANIMATIONS_AND_MOTION -> appStrings.rowAppAnimationTitle
+                            SettingsSubView.LANGUAGE -> appStrings.languageScreenHeader
+                            SettingsSubView.GESTURES_AND_LOCKING -> appStrings.rowGesturesLockTitle
+                            SettingsSubView.APPEARANCE_AND_DRAWER -> appStrings.rowLabelsDrawerTitle
+                            SettingsSubView.HIDDEN_APPS -> appStrings.rowHiddenAppsTitle
+                            SettingsSubView.DEVELOPER -> stringResource(R.string.developer_title)
                         }
                         Text(
                             text = barLabel,
@@ -403,7 +431,7 @@ fun LauncherSettingsScreen(
                         )
                         if (currentSubView == SettingsSubView.OVERVIEW && searchQuery.isNotEmpty()) {
                             Text(
-                                text = "Filtering",
+                                text = appStrings.filteringBadge,
                                 fontFamily = GoogleSansTextFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF7AD4FF)
@@ -457,7 +485,7 @@ fun LauncherSettingsScreen(
                             ) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Search",
+                                        text = appStrings.searchPlaceholder,
                                         fontFamily = GoogleSansFamily,
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = Color.White.copy(alpha = 0.65f)
@@ -482,7 +510,7 @@ fun LauncherSettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Clear search",
+                                        contentDescription = appStrings.clearSearchCd,
                                         tint = Color.White.copy(alpha = 0.82f),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -510,6 +538,7 @@ private fun SettingsOverviewHub(
     scrollState: androidx.compose.foundation.ScrollState,
     searchQuery: String,
     settings: LauncherSettings,
+    appStrings: AppStrings,
     hiddenAppsCount: Int,
     isDefaultLauncher: Boolean,
     isAccessibilityLockEnabled: Boolean,
@@ -535,7 +564,7 @@ private fun SettingsOverviewHub(
 
     val personalizationRows = listOf(
         SettingsRowItem(
-            title = "Wallpaper & lock screen",
+            title = appStrings.rowWallpaperLockTitle,
             subtitle = settings.customization.superWallpaper.displayName,
             keywords = "wallpaper lock aod super moon mars earth saturn clock depth tint",
             icon = Icons.Outlined.Wallpaper,
@@ -544,7 +573,20 @@ private fun SettingsOverviewHub(
             onClick = { onSelectSubView(SettingsSubView.SUPER_WALLPAPERS_AND_LOCK) }
         ),
         SettingsRowItem(
-            title = "Home screen",
+            title = "Transparent wallpaper",
+            subtitle = if (settings.customization.transparentSystemWallpaper) {
+                "Active · System wallpaper behind home"
+            } else {
+                "Off · Launcher draws its own backdrop"
+            },
+            keywords = "transparent wallpaper system live wallpaper zero memory no second image",
+            icon = Icons.Outlined.WaterDrop,
+            iconBg = Color(0xFF14B8A6),
+            testTag = "category_transparent_wallpaper",
+            onClick = { onSelectSubView(SettingsSubView.TRANSPARENT_WALLPAPER) }
+        ),
+        SettingsRowItem(
+            title = appStrings.rowHomeScreenTitle,
             subtitle = "${settings.homeColumns}×${settings.homeRows} · ${settings.dockSlots} dock",
             keywords = "home grid columns rows dock icon size drawer",
             icon = Icons.Outlined.Home,
@@ -553,8 +595,8 @@ private fun SettingsOverviewHub(
             onClick = { onSelectSubView(SettingsSubView.DESKTOP_AND_GRID) }
         ),
         SettingsRowItem(
-            title = "Highlight",
-            subtitle = "Themes, palettes & icon shapes",
+            title = appStrings.rowHighlightTitle,
+            subtitle = appStrings.rowHighlightSubtitle,
             keywords = "studio themes accent palette font icon mask",
             icon = Icons.Outlined.WbSunny,
             iconBg = Color(0xFF2989F8),
@@ -562,7 +604,7 @@ private fun SettingsOverviewHub(
             onClick = onOpenCustomizationStudio
         ),
         SettingsRowItem(
-            title = "Appearance",
+            title = appStrings.rowAppearanceTitle,
             subtitle = "Liquid glass · ${(lgEff.transparency * 100).roundToInt()}%",
             keywords = "liquid glass refraction blur transparency frost specular",
             icon = Icons.Outlined.WaterDrop,
@@ -571,20 +613,29 @@ private fun SettingsOverviewHub(
             onClick = onOpenLiquidGlass
         ),
         SettingsRowItem(
-            title = "App animation",
+            title = appStrings.rowAppAnimationTitle,
             subtitle = "$speedLabel · ${String.format("%.1f", settings.customization.transitionSpeedScale)}×",
             keywords = "animation physics speed scale bezier motion curve morph",
             icon = Icons.Outlined.AutoAwesome,
             iconBg = Color(0xFF6F5CEB),
             testTag = "category_animations_motion",
             onClick = { onSelectSubView(SettingsSubView.ANIMATIONS_AND_MOTION) }
+        ),
+        SettingsRowItem(
+            title = appStrings.rowLanguageTitle,
+            subtitle = settings.customization.appLanguage.nativeName,
+            keywords = "language locale chinese mandarin cantonese japanese korean spanish french german filipino",
+            icon = Icons.Outlined.Language,
+            iconBg = Color(0xFF0FA3B1),
+            testTag = "category_language",
+            onClick = { onSelectSubView(SettingsSubView.LANGUAGE) }
         )
     )
 
     val controlsRows = listOf(
         SettingsRowItem(
-            title = "Gestures & lock",
-            subtitle = if (isAccessibilityLockEnabled) "Lock active" else "Accessibility setup",
+            title = appStrings.rowGesturesLockTitle,
+            subtitle = if (isAccessibilityLockEnabled) appStrings.rowGesturesLockActive else appStrings.rowGesturesLockSetup,
             keywords = "double tap lock swipe notifications accessibility",
             icon = Icons.Outlined.Tune,
             iconBg = Color(0xFFE5533D),
@@ -592,8 +643,8 @@ private fun SettingsOverviewHub(
             onClick = { onSelectSubView(SettingsSubView.GESTURES_AND_LOCKING) }
         ),
         SettingsRowItem(
-            title = "Labels & drawer",
-            subtitle = if (settings.showAtAGlance) "At a Glance ON" else "Standard",
+            title = appStrings.rowLabelsDrawerTitle,
+            subtitle = if (settings.showAtAGlance) appStrings.rowLabelsAtAGlanceOn else appStrings.rowLabelsStandard,
             keywords = "labels home drawer dock at a glance recent search focus",
             icon = Icons.Outlined.Palette,
             iconBg = Color(0xFF2882F5),
@@ -604,8 +655,8 @@ private fun SettingsOverviewHub(
 
     val managementRows = listOf(
         SettingsRowItem(
-            title = "Hidden apps",
-            subtitle = if (hiddenAppsCount > 0) "$hiddenAppsCount hidden" else "None hidden",
+            title = appStrings.rowHiddenAppsTitle,
+            subtitle = if (hiddenAppsCount > 0) String.format(appStrings.rowHiddenCountFormat, hiddenAppsCount) else appStrings.rowHiddenNone,
             keywords = "hidden apps unhide privacy drawer",
             icon = Icons.Outlined.VisibilityOff,
             iconBg = Color(0xFF1BA3B4),
@@ -614,7 +665,7 @@ private fun SettingsOverviewHub(
         ),
         SettingsRowItem(
             title = stringResource(R.string.developer_title),
-            subtitle = "About developer · Animation Lab",
+            subtitle = appStrings.rowDeveloperSubtitle,
             keywords = "developer about tikitikimasterfunk6767 young_techlittle solo animation lab parallel morph curve overlay",
             icon = Icons.Outlined.GridView,
             iconBg = Color(0xFF475C7A),
@@ -666,7 +717,7 @@ private fun SettingsOverviewHub(
         ) {
             // Bold Display Title matching reference Settings screen
             Text(
-                text = "Settings",
+                text = appStrings.settingsTitle,
                 fontFamily = GoogleSansFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 32.sp,
@@ -855,7 +906,7 @@ private fun SettingsOverviewHub(
             }
 
             // Default Launcher Status Card
-            if (q.isEmpty() || "default launcher folio home".contains(q, ignoreCase = true)) {
+            if (q.isEmpty() || "default launcher crystaloslauncher folio home".contains(q, ignoreCase = true)) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = SettingsCardBg,
@@ -884,15 +935,15 @@ private fun SettingsOverviewHub(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isDefaultLauncher) "Folio Home" else stringResource(R.string.set_default_launcher),
+                                text = if (isDefaultLauncher) "CrystalOSLauncher" else stringResource(R.string.set_default_launcher),
                                 fontFamily = GoogleSansFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
                             Text(
-                                text = if (isDefaultLauncher) "Active default system home"
-                                else "Tap to set as default launcher",
+                                text = if (isDefaultLauncher) appStrings.defaultLauncherActiveSub
+                                else appStrings.defaultLauncherSetSub,
                                 fontFamily = GoogleSansTextFamily,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SettingsSubtitleColor
@@ -903,7 +954,7 @@ private fun SettingsOverviewHub(
                             modifier = Modifier.testTag("settings_set_default_button")
                         ) {
                             Text(
-                                text = if (isDefaultLauncher) "Active" else "Set",
+                                text = if (isDefaultLauncher) appStrings.statusActive else appStrings.actionSet,
                                 fontFamily = GoogleSansFamily
                             )
                         }
@@ -913,21 +964,21 @@ private fun SettingsOverviewHub(
 
             if (filteredPersonalization.isNotEmpty()) {
                 SettingsGroupSection(
-                    header = "Personalization",
+                    header = appStrings.personalizationHeader,
                     rows = filteredPersonalization
                 )
             }
 
             if (filteredControls.isNotEmpty()) {
                 SettingsGroupSection(
-                    header = "Controls",
+                    header = appStrings.controlsHeader,
                     rows = filteredControls
                 )
             }
 
             if (filteredManagement.isNotEmpty()) {
                 SettingsGroupSection(
-                    header = "Management",
+                    header = appStrings.managementHeader,
                     rows = filteredManagement
                 )
             }
@@ -945,7 +996,7 @@ private fun SettingsOverviewHub(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "No matching settings",
+                            text = appStrings.noMatchingSettings,
                             fontFamily = GoogleSansFamily,
                             fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.titleMedium,
@@ -953,7 +1004,7 @@ private fun SettingsOverviewHub(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Try searching for wallpaper, animation, glass, or grid",
+                            text = appStrings.noMatchingSettingsHint,
                             fontFamily = GoogleSansTextFamily,
                             style = MaterialTheme.typography.bodySmall,
                             color = SettingsSubtitleColor
@@ -1777,6 +1828,177 @@ private fun HiddenAppsSubView(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageSubView(
+    selectedLanguage: AppLanguage,
+    appStrings: AppStrings,
+    onSelectLanguage: (AppLanguage) -> Unit
+) {
+    SubViewScrollContainer {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = SettingsCardBg,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text(
+                    text = appStrings.languageScreenHeader,
+                    fontFamily = GoogleSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = appStrings.languageScreenSubtitle,
+                    fontFamily = GoogleSansTextFamily,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SettingsSubtitleColor
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                AppLanguage.entries.forEachIndexed { idx, lang ->
+                    val isSelected = selectedLanguage == lang
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isSelected) Color(0xFF56A8FF).copy(alpha = 0.16f)
+                                else Color.Transparent
+                            )
+                            .clickable { onSelectLanguage(lang) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .testTag("settings_language_${lang.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = lang.nativeName,
+                                fontFamily = GoogleSansFamily,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isSelected) Color(0xFF7AD4FF) else Color.White
+                            )
+                            if (lang != AppLanguage.ENGLISH) {
+                                Text(
+                                    text = if (lang.languageTag.isNotEmpty()) "${lang.englishName} (${lang.languageTag})" else lang.englishName,
+                                    fontFamily = GoogleSansTextFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SettingsSubtitleColor
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = appStrings.statusActive,
+                                tint = Color(0xFF7AD4FF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    if (idx < AppLanguage.entries.lastIndex) {
+                        HorizontalDivider(
+                            color = SettingsDividerColor,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransparentWallpaperSubView(
+    settings: LauncherSettings,
+    onUpdateTransparentWallpaper: (Boolean) -> Unit,
+    onUpdateWallpaperScrim: (Float) -> Unit,
+    onOpenWallpaperPicker: () -> Unit
+) {
+    val enabled = settings.customization.transparentSystemWallpaper
+    SubViewScrollContainer {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = SettingsCardBg,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Transparent Home Wallpaper",
+                            fontFamily = GoogleSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Uses Android's real system & live wallpaper directly behind CrystalOSLauncher without loading a second wallpaper image.",
+                            fontFamily = GoogleSansTextFamily,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SettingsSubtitleColor
+                        )
+                    }
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onUpdateTransparentWallpaper,
+                        modifier = Modifier.testTag("switch_transparent_wallpaper")
+                    )
+                }
+
+                HorizontalDivider(color = SettingsDividerColor)
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Wallpaper Dim / Scrim",
+                            fontFamily = GoogleSansFamily,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "${(settings.wallpaperScrimAlpha * 100).roundToInt()}%",
+                            fontFamily = GoogleSansTextFamily,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SettingsSubtitleColor
+                        )
+                    }
+                    Slider(
+                        value = settings.wallpaperScrimAlpha.coerceIn(0f, 0.65f),
+                        onValueChange = onUpdateWallpaperScrim,
+                        valueRange = 0f..0.65f,
+                        modifier = Modifier.testTag("transparent_wallpaper_scrim_slider")
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = onOpenWallpaperPicker,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("transparent_wallpaper_system_picker_btn")
+                ) {
+                    Icon(Icons.Outlined.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Change System Wallpaper", fontFamily = GoogleSansFamily)
                 }
             }
         }

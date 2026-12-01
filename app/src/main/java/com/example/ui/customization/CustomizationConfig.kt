@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class ThemeMode(val displayName: String) {
@@ -41,7 +42,8 @@ enum class AppFontOption(val displayName: String) {
     OUTFIT("Outfit"),
     SPACE_GROTESK("Space Grotesk"),
     PLAYFAIR("Playfair Serif"),
-    JETBRAINS_MONO("JetBrains Mono");
+    JETBRAINS_MONO("JetBrains Mono"),
+    CONDENSED_TALL("iOS Condensed");
 
     companion object {
         fun fromName(raw: String?): AppFontOption =
@@ -247,6 +249,7 @@ enum class FolderOpenStyle(val displayName: String) {
 
 enum class LockClockStyle(val displayName: String) {
     LUNAR_MINIMAL("Lunar Minimal"),
+    IOS_LONG("iOS Long Clock"),
     TALL_GLASS("Tall Glass"),
     STENCIL_POSTER("Stencil"),
     DIGITAL_BOLD("Bold Digital"),
@@ -260,6 +263,20 @@ enum class LockClockStyle(val displayName: String) {
         fun fromName(raw: String?): LockClockStyle =
             entries.firstOrNull { it.name == raw } ?: LUNAR_MINIMAL
     }
+}
+
+object LockTimeZonePresets {
+    val options: List<Pair<String, String>> = listOf(
+        "" to "System",
+        "GMT-8" to "GMT-8",
+        "GMT+8" to "GMT+8",
+        "UTC" to "UTC",
+        "America/Los_Angeles" to "Los Angeles",
+        "America/New_York" to "New York",
+        "Europe/London" to "London",
+        "Asia/Manila" to "Manila",
+        "Asia/Tokyo" to "Tokyo"
+    )
 }
 
 enum class LockDateFormat(val displayName: String, val pattern: String) {
@@ -326,17 +343,176 @@ enum class GrammaticalGenderPref(val displayName: String, val apiValue: Int) {
     }
 }
 
-enum class SuperWallpaperPreset(val displayName: String, val subtitle: String) {
-    NONE("Normal Wallpaper", "Fast static wallpaper with zero 3D lag"),
-    MOON("Moon", "Rotating 3D lunar sphere (AOD · Lock · Home)"),
-    MARS("Mars", "Red Planet canyons & 3D Martian craters (AOD · Lock · Home)"),
-    EARTH("Earth", "Live oceans, continents & swirling clouds (AOD · Lock · Home)"),
-    SATURN("Saturn", "Emerald 3D rings · Home asteroids (AOD · Lock · Home)"),
-    CLOUDS("Clouds", "Sunlit multi-layer stratosphere clouds (AOD · Lock · Home)"),
-    SNOW_MOUNTAIN("Snow Mountain", "Xiaomi-style alpine peak 3D fly-through");
+enum class AppLanguage(
+    val englishName: String,
+    val nativeName: String,
+    val languageTag: String
+) {
+    SYSTEM("System Default", "System", ""),
+    ENGLISH("English", "English", "en"),
+    CHINESE_MANDARIN("Mandarin (Simplified)", "简体中文 · 普通话", "zh-CN"),
+    CHINESE_TRADITIONAL("Chinese (Traditional)", "繁體中文", "zh-TW"),
+    CANTONESE("Cantonese", "粵語 · 廣東話", "zh-HK"),
+    JAPANESE("Japanese", "日本語", "ja"),
+    KOREAN("Korean", "한국어", "ko"),
+    SPANISH("Spanish", "Español", "es"),
+    FRENCH("French", "Français", "fr"),
+    GERMAN("German", "Deutsch", "de"),
+    FILIPINO("Filipino", "Filipino", "fil");
+
+    fun toLocale(systemFallback: Locale = Locale.getDefault()): Locale = when (this) {
+        SYSTEM -> systemFallback
+        ENGLISH -> Locale.ENGLISH
+        CHINESE_MANDARIN -> Locale.SIMPLIFIED_CHINESE
+        CHINESE_TRADITIONAL -> Locale.TRADITIONAL_CHINESE
+        CANTONESE -> Locale("zh", "HK")
+        JAPANESE -> Locale.JAPANESE
+        KOREAN -> Locale.KOREAN
+        SPANISH -> Locale("es")
+        FRENCH -> Locale.FRENCH
+        GERMAN -> Locale.GERMAN
+        FILIPINO -> Locale("fil")
+    }
+
+    companion object {
+        fun fromName(raw: String?): AppLanguage =
+            entries.firstOrNull { it.name == raw } ?: SYSTEM
+    }
+}
+
+enum class SuperWallpaperCategory(val displayName: String) {
+    GENERAL("Standard"),
+    MOUNTAIN_NATURE("Mountains & Nature"),
+    COSMOS_PLANETS("Space & Planets"),
+    GEOMETRY_CYBER("Crystal & Silk")
+}
+
+enum class SuperWallpaperPreset(
+    val displayName: String,
+    val subtitle: String,
+    val category: SuperWallpaperCategory,
+    val swatchColorHex: Long
+) {
+    NONE(
+        "Normal Wallpaper",
+        "Fast static wallpaper with zero 3D lag",
+        SuperWallpaperCategory.GENERAL,
+        0xFF3E4A59L
+    ),
+    SNOW_MOUNTAIN(
+        "Snow Mountain",
+        "Mount Siguniang 3D fly-through (AOD · Lock · Home)",
+        SuperWallpaperCategory.MOUNTAIN_NATURE,
+        0xFF7CA7E0L
+    ),
+    GLACIER_FJORD(
+        "Arctic Aurora",
+        "3D glacier peaks, fjord reflections & live Aurora",
+        SuperWallpaperCategory.MOUNTAIN_NATURE,
+        0xFF2CE5A7L
+    ),
+    RED_CANYON(
+        "Red Canyon",
+        "3D sandstone mesas & sunlit desert gorge",
+        SuperWallpaperCategory.MOUNTAIN_NATURE,
+        0xFFD96B3CL
+    ),
+    VOLCANIC_PEAK(
+        "Obsidian Caldera",
+        "Basalt volcano ridge & glowing lava fissures",
+        SuperWallpaperCategory.MOUNTAIN_NATURE,
+        0xFFFF5C28L
+    ),
+    OCEAN_ABYSS(
+        "Deep Ocean",
+        "Subsurface sun rays & bioluminescent reefs",
+        SuperWallpaperCategory.MOUNTAIN_NATURE,
+        0xFF14A4D8L
+    ),
+    CLOUDS(
+        "Clouds",
+        "Sunlit multi-layer stratosphere clouds (AOD · Lock · Home)",
+        SuperWallpaperCategory.MOUNTAIN_NATURE,
+        0xFF6DA8E8L
+    ),
+    MOON(
+        "Moon",
+        "Rotating 3D lunar sphere (AOD · Lock · Home)",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFB8C2D1L
+    ),
+    MARS(
+        "Mars",
+        "Red Planet canyons & 3D Martian craters (AOD · Lock · Home)",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFC75B38L
+    ),
+    EARTH(
+        "Earth",
+        "Live oceans, continents & swirling clouds (AOD · Lock · Home)",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFF2B82E6L
+    ),
+    SATURN(
+        "Saturn",
+        "3D icy rings & Home asteroids (AOD · Lock · Home)",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFD9B87AL
+    ),
+    JUPITER(
+        "Jupiter",
+        "3D banded gas giant & swirling Great Red Spot",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFD98B5FL
+    ),
+    NEPTUNE(
+        "Neptune",
+        "Cobalt ice giant & supersonic methane cirrus",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFF2D6BF6L
+    ),
+    BLACK_HOLE(
+        "Gargantua",
+        "3D gravitational lensing, photon ring & accretion disk",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFFFAA44L
+    ),
+    SOLAR_ECLIPSE(
+        "Solar Eclipse",
+        "Total lunar occultation, diamond flare & corona",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFFFCF70L
+    ),
+    NEBULA_CORE(
+        "Orion Nebula",
+        "Volumetric cosmic dust clouds & bright star cluster",
+        SuperWallpaperCategory.COSMOS_PLANETS,
+        0xFFC854FFL
+    ),
+    GEOMETRY_PRISM(
+        "Crystal Geometry",
+        "3D faceted floating crystal shards & specular light",
+        SuperWallpaperCategory.GEOMETRY_CYBER,
+        0xFF56E4FFL
+    ),
+    LIQUID_SILK(
+        "HyperOS Silk",
+        "Iridescent 3D liquid satin ribbon waves",
+        SuperWallpaperCategory.GEOMETRY_CYBER,
+        0xFF7B68FFL
+    ),
+    CYBER_CITY(
+        "Neon Horizon",
+        "3D synthwave grid, chrome sun & neon skyline",
+        SuperWallpaperCategory.GEOMETRY_CYBER,
+        0xFFFF3D9AL
+    );
 
     val isProceduralPlanet: Boolean
-        get() = this != SNOW_MOUNTAIN && this != NONE
+        get() = category == SuperWallpaperCategory.COSMOS_PLANETS || this == CLOUDS
+
+    val isSuperScene: Boolean
+        get() = this != NONE
 
     companion object {
         fun fromName(raw: String?): SuperWallpaperPreset =
@@ -392,6 +568,7 @@ data class CustomizationConfig(
     val fontScale: Float = 1.0f,
     val fontWeightBias: Int = 0, // 0 = Normal, 1 = Medium, 2 = Bold
     val grammaticalGender: GrammaticalGenderPref = GrammaticalGenderPref.NOT_SPECIFIED,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
 
     // Home, Icons, Dock, Drawer, Widgets & Folders
     val iconShapeMask: IconShapeMask = IconShapeMask.MATCH_PACK,
@@ -432,6 +609,8 @@ data class CustomizationConfig(
     val lockClockWeight: Int = 200, // 100..900
     val lockClockOpacity: Float = 0.92f, // 0.15..1.0
     val lockClockBlurDp: Float = 0f, // 0..20
+    val lockClockTimeZoneId: String = "", // "" = system default, or "GMT+8", "GMT-8", "Asia/Manila", etc.
+    val lockShowTimeZoneLabel: Boolean = false,
     val lockUseSystemWallpaper: Boolean = true,
     val lockDateFormat: LockDateFormat = LockDateFormat.DAY_MONTH_NUM,
     val lockWallpaperDepth: Boolean = true,
@@ -455,7 +634,7 @@ data class CustomizationConfig(
     val aodWallpaperShrink: Boolean = true,
     val aodWallpaperShape: AodWallpaperShape = AodWallpaperShape.CIRCLE,
     val aodShiftBurnIn: Boolean = true,
-    val aodMonogramText: String = "FOLIO",
+    val aodMonogramText: String = "CRYSTAL",
     val fingerprintAnimStyle: FingerprintAnimStyle = FingerprintAnimStyle.AURORA_WAVE,
     val fingerprintCustomImagePath: String = "",
     val fingerprintCustomText: String = "",
@@ -476,6 +655,7 @@ data class CustomizationConfig(
     val superWallpaperTimeMood: SuperWallpaperTimeMood = SuperWallpaperTimeMood.CRISP_DAY,
     val superWallpaperNoBlur: Boolean = true,
     val moonQualityMode: MoonQualityMode = MoonQualityMode.MEDIUM,
+    val transparentSystemWallpaper: Boolean = false,
 
     // Home Screen Unlock Entrance Animation, Motion Blur & Custom Transition Speed
     val homeUnlockAnimation: HomeUnlockAnimationStyle = HomeUnlockAnimationStyle.WATERFALL_CASCADE,
@@ -535,6 +715,7 @@ data class CustomizationConfig(
             put("fontScale", fontScale.toDouble())
             put("fontWeightBias", fontWeightBias)
             put("grammaticalGender", grammaticalGender.name)
+            put("appLanguage", appLanguage.name)
             put("iconShapeMask", iconShapeMask.name)
             put("iconCornerRadiusPercent", iconCornerRadiusPercent.toDouble())
             put("selectedIconPackPackage", selectedIconPackPackage)
@@ -571,6 +752,8 @@ data class CustomizationConfig(
             put("lockClockWeight", lockClockWeight)
             put("lockClockOpacity", lockClockOpacity.toDouble())
             put("lockClockBlurDp", lockClockBlurDp.toDouble())
+            put("lockClockTimeZoneId", lockClockTimeZoneId)
+            put("lockShowTimeZoneLabel", lockShowTimeZoneLabel)
             put("lockUseSystemWallpaper", lockUseSystemWallpaper)
             put("lockDateFormat", lockDateFormat.name)
             put("lockWallpaperDepth", lockWallpaperDepth)
@@ -607,6 +790,7 @@ data class CustomizationConfig(
             put("superWallpaperTimeMood", superWallpaperTimeMood.name)
             put("superWallpaperNoBlur", superWallpaperNoBlur)
             put("moonQualityMode", moonQualityMode.name)
+            put("transparentSystemWallpaper", transparentSystemWallpaper)
             put("homeUnlockAnimation", homeUnlockAnimation.name)
             put("homeUnlockMotionBlur", homeUnlockMotionBlur)
             put("transitionSpeedScale", transitionSpeedScale.toDouble())
@@ -631,6 +815,7 @@ data class CustomizationConfig(
                     fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.85f, 1.25f),
                     fontWeightBias = obj.optInt("fontWeightBias", 0).coerceIn(0, 2),
                     grammaticalGender = GrammaticalGenderPref.fromName(obj.optString("grammaticalGender")),
+                    appLanguage = AppLanguage.fromName(obj.optString("appLanguage")),
                     iconShapeMask = IconShapeMask.fromName(obj.optString("iconShapeMask")),
                     iconCornerRadiusPercent = obj.optDouble("iconCornerRadiusPercent", 24.0).toFloat().coerceIn(0f, 50f),
                     selectedIconPackPackage = obj.optString("selectedIconPackPackage", ""),
@@ -663,10 +848,12 @@ data class CustomizationConfig(
                     lockClockColorHex = obj.optLong("lockClockColorHex", 0xFFFFFFFFL),
                     lockClockSizeScale = obj.optDouble("lockClockSizeScale", 1.0).toFloat().coerceIn(0.65f, 1.60f),
                     lockClockWidthScale = obj.optDouble("lockClockWidthScale", 1.0).toFloat().coerceIn(0.55f, 1.65f),
-                    lockClockHeightScale = obj.optDouble("lockClockHeightScale", 1.0).toFloat().coerceIn(0.70f, 2.40f),
+                    lockClockHeightScale = obj.optDouble("lockClockHeightScale", 1.0).toFloat().coerceIn(0.70f, 2.50f),
                     lockClockWeight = obj.optInt("lockClockWeight", 200).coerceIn(100, 900),
                     lockClockOpacity = obj.optDouble("lockClockOpacity", 0.92).toFloat().coerceIn(0.15f, 1.0f),
                     lockClockBlurDp = obj.optDouble("lockClockBlurDp", 0.0).toFloat().coerceIn(0f, 20f),
+                    lockClockTimeZoneId = obj.optString("lockClockTimeZoneId", "").take(48),
+                    lockShowTimeZoneLabel = obj.optBoolean("lockShowTimeZoneLabel", false),
                     lockUseSystemWallpaper = obj.optBoolean("lockUseSystemWallpaper", true),
                     lockDateFormat = LockDateFormat.fromName(obj.optString("lockDateFormat")),
                     lockWallpaperDepth = obj.optBoolean("lockWallpaperDepth", true),
@@ -690,7 +877,7 @@ data class CustomizationConfig(
                     aodWallpaperShrink = obj.optBoolean("aodWallpaperShrink", true),
                     aodWallpaperShape = AodWallpaperShape.fromName(obj.optString("aodWallpaperShape")),
                     aodShiftBurnIn = obj.optBoolean("aodShiftBurnIn", true),
-                    aodMonogramText = obj.optString("aodMonogramText", "FOLIO").take(12),
+                    aodMonogramText = obj.optString("aodMonogramText", "CRYSTAL").take(12),
                     fingerprintAnimStyle = FingerprintAnimStyle.fromName(obj.optString("fingerprintAnimStyle")),
                     fingerprintCustomImagePath = preserveFingerprintPath,
                     fingerprintCustomText = obj.optString("fingerprintCustomText", "").take(28),
@@ -705,6 +892,7 @@ data class CustomizationConfig(
                     superWallpaperTimeMood = SuperWallpaperTimeMood.fromName(obj.optString("superWallpaperTimeMood", SuperWallpaperTimeMood.CRISP_DAY.name)),
                     superWallpaperNoBlur = obj.optBoolean("superWallpaperNoBlur", true),
                     moonQualityMode = MoonQualityMode.fromName(obj.optString("moonQualityMode", MoonQualityMode.MEDIUM.name)),
+                    transparentSystemWallpaper = obj.optBoolean("transparentSystemWallpaper", false),
                     homeUnlockAnimation = HomeUnlockAnimationStyle.fromName(obj.optString("homeUnlockAnimation", HomeUnlockAnimationStyle.WATERFALL_CASCADE.name)),
                     homeUnlockMotionBlur = obj.optBoolean("homeUnlockMotionBlur", true),
                     transitionSpeedScale = obj.optDouble("transitionSpeedScale", 1.0).toFloat().coerceIn(0.25f, 2.50f),
@@ -892,6 +1080,22 @@ data class LockCardProfile(
                 lockWallpaperTintAlpha = 0f,
                 lockFocusLabel = ""
             )),
+            fromConfig("ios_long", "iOS LONG CLOCK", current.copy(
+                superWallpaper = SuperWallpaperPreset.SNOW_MOUNTAIN,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.CRISP_DAY,
+                lockCustomPhotoUri = "",
+                lockUseSystemWallpaper = false,
+                lockClockStyle = LockClockStyle.IOS_LONG,
+                lockClockFont = AppFontOption.CONDENSED_TALL,
+                lockClockColorHex = 0xFFFFFFFFL,
+                lockClockWidthScale = 0.94f,
+                lockClockHeightScale = 1.50f,
+                lockClockWeight = 700,
+                lockClockOpacity = 0.96f,
+                lockShowTimeZoneLabel = true,
+                lockWallpaperTintAlpha = 0f,
+                lockFocusLabel = ""
+            )),
             fromConfig("alpine", "ALPINE PEAK", current.copy(
                 superWallpaper = SuperWallpaperPreset.SNOW_MOUNTAIN,
                 superWallpaperTimeMood = SuperWallpaperTimeMood.CRISP_DAY,
@@ -969,7 +1173,52 @@ data class LockCardProfile(
                 aodStyle = AodClockStyle.ANALOG_AMBIENT,
                 aodWallpaperShape = AodWallpaperShape.ARCH,
                 aodAccentColorHex = 0xFFF2DFCEL
-            )
+            ),
+            fromConfig("gargantua_void", "GARGANTUA", current.copy(
+                superWallpaper = SuperWallpaperPreset.BLACK_HOLE,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.NIGHT,
+                lockCustomPhotoUri = "",
+                lockUseSystemWallpaper = false,
+                lockClockStyle = LockClockStyle.LUNAR_MINIMAL,
+                lockClockFont = AppFontOption.OUTFIT,
+                lockClockColorHex = 0xFFFFE7C4L,
+                lockClockWidthScale = 1.0f,
+                lockClockHeightScale = 1.0f,
+                lockClockWeight = 200,
+                lockClockOpacity = 0.95f,
+                lockWallpaperTintAlpha = 0f,
+                lockFocusLabel = ""
+            )),
+            fromConfig("arctic_aurora", "AURORA", current.copy(
+                superWallpaper = SuperWallpaperPreset.GLACIER_FJORD,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.NIGHT,
+                lockCustomPhotoUri = "",
+                lockUseSystemWallpaper = false,
+                lockClockStyle = LockClockStyle.TALL_GLASS,
+                lockClockFont = AppFontOption.OUTFIT,
+                lockClockColorHex = 0xFFD9FFF0L,
+                lockClockWidthScale = 0.94f,
+                lockClockHeightScale = 1.45f,
+                lockClockWeight = 300,
+                lockClockOpacity = 0.88f,
+                lockWallpaperTintAlpha = 0f,
+                lockFocusLabel = ""
+            )),
+            fromConfig("crystal_geom", "CRYSTAL", current.copy(
+                superWallpaper = SuperWallpaperPreset.GEOMETRY_PRISM,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.CRISP_DAY,
+                lockCustomPhotoUri = "",
+                lockUseSystemWallpaper = false,
+                lockClockStyle = LockClockStyle.NEON_OUTLINE,
+                lockClockFont = AppFontOption.SPACE_GROTESK,
+                lockClockColorHex = 0xFFCFF6FFL,
+                lockClockWidthScale = 0.98f,
+                lockClockHeightScale = 1.25f,
+                lockClockWeight = 400,
+                lockClockOpacity = 0.92f,
+                lockWallpaperTintAlpha = 0f,
+                lockFocusLabel = ""
+            ))
         )
 
         fun decodeProfiles(rawJson: String): List<LockCardProfile> {
@@ -1214,6 +1463,61 @@ object ThemeSuites {
                 lockClockHeightScale = 1.0f,
                 lockClockWeight = 700,
                 lockClockOpacity = 0.95f
+            )
+        ),
+        ThemeSuitePreset(
+            id = "gargantua_cosmos",
+            title = "Gargantua Cosmos",
+            subtitle = "3D black hole accretion disk, Lunar clock & dark glass",
+            config = CustomizationConfig(
+                themeMode = ThemeMode.DARK,
+                accentPalette = ThemeAccentPalette.WARM_TERRACOTTA,
+                appFont = AppFontOption.OUTFIT,
+                iconShapeMask = IconShapeMask.SQUIRCLE,
+                homePageTransition = HomePageTransition.DEPTH_SCALE,
+                superWallpaper = SuperWallpaperPreset.BLACK_HOLE,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.NIGHT,
+                lockClockStyle = LockClockStyle.LUNAR_MINIMAL,
+                lockClockFont = AppFontOption.OUTFIT,
+                lockClockColorHex = 0xFFFFE5BFL,
+                aodAccentColorHex = 0xFFFFAA44L
+            )
+        ),
+        ThemeSuitePreset(
+            id = "arctic_aurora_suite",
+            title = "Arctic Aurora",
+            subtitle = "3D glacier fjord, Borealis ribbons & crisp alpine clock",
+            config = CustomizationConfig(
+                themeMode = ThemeMode.DARK,
+                accentPalette = ThemeAccentPalette.DYNAMIC_YOU,
+                appFont = AppFontOption.SPACE_GROTESK,
+                iconShapeMask = IconShapeMask.PEBBLE,
+                homePageTransition = HomePageTransition.DEPTH_SCALE,
+                superWallpaper = SuperWallpaperPreset.GLACIER_FJORD,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.NIGHT,
+                lockClockStyle = LockClockStyle.TALL_GLASS,
+                lockClockFont = AppFontOption.OUTFIT,
+                lockClockColorHex = 0xFFD9FFF0L,
+                lockClockHeightScale = 1.48f,
+                aodAccentColorHex = 0xFF2CE5A7L
+            )
+        ),
+        ThemeSuitePreset(
+            id = "crystal_os_prism",
+            title = "CrystalOS Prism",
+            subtitle = "3D faceted crystal geometry, Space Grotesk & outline clock",
+            config = CustomizationConfig(
+                themeMode = ThemeMode.DARK,
+                accentPalette = ThemeAccentPalette.OCEAN_STEEL,
+                appFont = AppFontOption.SPACE_GROTESK,
+                iconShapeMask = IconShapeMask.ROUNDED_SQUARE,
+                homePageTransition = HomePageTransition.TILT_CAROUSEL,
+                superWallpaper = SuperWallpaperPreset.GEOMETRY_PRISM,
+                superWallpaperTimeMood = SuperWallpaperTimeMood.CRISP_DAY,
+                lockClockStyle = LockClockStyle.NEON_OUTLINE,
+                lockClockFont = AppFontOption.SPACE_GROTESK,
+                lockClockColorHex = 0xFFCFF6FFL,
+                aodAccentColorHex = 0xFF56E4FFL
             )
         )
     )

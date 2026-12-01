@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Folio Home</string>
+    <string name="app_name">CrystalOSLauncher</string>
     <string name="search_apps_hint">Search apps</string>
     <string name="open_drawer_cd">Open app drawer</string>
     <string name="close_drawer_cd">Close app drawer</string>
@@ -40,9 +40,9 @@
     <string name="swipe_down_notif_subtitle">Swipe down on home screen to open notification shade</string>
     <string name="enable_accessibility_cta">Enable</string>
     <string name="accessibility_enabled_badge">Enabled</string>
-    <string name="accessibility_lock_service_label">Folio Home Screen Lock</string>
-    <string name="accessibility_lock_service_desc">Allows Folio Home to lock the screen on double-tap, auto-wake into Always-On Display, and show the custom Lock Screen on Power button wake without reading screen content.</string>
-    <string name="default_launcher_banner_title">Use Folio Home as your phone launcher</string>
+    <string name="accessibility_lock_service_label">CrystalOSLauncher Screen Lock</string>
+    <string name="accessibility_lock_service_desc">Allows CrystalOSLauncher to lock the screen on double-tap, auto-wake into Always-On Display, and show the custom Lock Screen on Power button wake without reading screen content.</string>
+    <string name="default_launcher_banner_title">Use CrystalOSLauncher as your phone launcher</string>
     <string name="default_launcher_banner_cta">Set Default</string>
     <string name="dismiss_banner_cd">Dismiss default launcher prompt</string>
     <string name="tap_cell_to_place">Tap an empty cell to place</string>

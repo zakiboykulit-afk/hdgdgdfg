@@ -788,5 +788,5 @@ internal fun shaderSourceForPreset(preset: SuperWallpaperPreset): String = when 
     SuperWallpaperPreset.EARTH -> EARTH_AGSL_SRC
     SuperWallpaperPreset.SATURN -> SATURN_AGSL_SRC
     SuperWallpaperPreset.CLOUDS -> CLOUDS_AGSL_SRC
-    SuperWallpaperPreset.MOON, SuperWallpaperPreset.SNOW_MOUNTAIN, SuperWallpaperPreset.NONE -> MOON_AGSL_SRC
+    else -> MOON_AGSL_SRC
 }

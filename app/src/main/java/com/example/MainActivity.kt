@@ -7,10 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color as AndroidColor
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -165,12 +168,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(customization.transparentSystemWallpaper) {
+                try {
+                    if (customization.transparentSystemWallpaper) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                        window.setFormat(PixelFormat.TRANSLUCENT)
+                        window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                        window.setBackgroundDrawable(ColorDrawable(AndroidColor.BLACK))
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+
             FolioHomeTheme(
                 themeMode = customization.themeMode,
                 accentPalette = customization.accentPalette,
                 fontOption = customization.appFont,
                 fontScale = customization.fontScale,
-                fontWeightBias = customization.fontWeightBias
+                fontWeightBias = customization.fontWeightBias,
+                appLanguage = customization.appLanguage
             ) {
                 val searchQuery by viewModel.drawerSearchQuery.collectAsStateWithLifecycle()
                 val selectedAppMenu by viewModel.selectedAppMenu.collectAsStateWithLifecycle()
@@ -302,13 +320,14 @@ class MainActivity : ComponentActivity() {
                     .coerceIn(130f, 1450f)
                 val animConfig = uiState.settings.animationConfig
 
-                val hasCustomPhoto = customization.lockCustomPhotoUri.isNotBlank()
-                val isSuperWallpaper = !hasCustomPhoto && customization.superWallpaper != SuperWallpaperPreset.NONE
-                val customPhotoBmp = rememberDecodedPhotoBitmap(customization.lockCustomPhotoUri)
+                val isTransparentSysWallpaper = customization.transparentSystemWallpaper
+                val hasCustomPhoto = !isTransparentSysWallpaper && customization.lockCustomPhotoUri.isNotBlank()
+                val isSuperWallpaper = !isTransparentSysWallpaper && !hasCustomPhoto && customization.superWallpaper != SuperWallpaperPreset.NONE
+                val customPhotoBmp = if (isTransparentSysWallpaper) null else rememberDecodedPhotoBitmap(customization.lockCustomPhotoUri)
                 val systemWallpaperBmp = rememberSystemWallpaperBitmap(
-                    enabled = !isSuperWallpaper && !hasCustomPhoto && customization.lockUseSystemWallpaper
+                    enabled = !isTransparentSysWallpaper && !isSuperWallpaper && !hasCustomPhoto && customization.lockUseSystemWallpaper
                 )
-                val bundledHomeBmp = rememberDrawableWallpaperBitmap(R.drawable.img_mountain_home)
+                val bundledHomeBmp = if (isTransparentSysWallpaper) null else rememberDrawableWallpaperBitmap(R.drawable.img_mountain_home)
                 val homeBackdropBmp = customPhotoBmp ?: systemWallpaperBmp ?: bundledHomeBmp
 
                 val unlockFlyProgress = remember { Animatable(1f) }
@@ -667,11 +686,13 @@ class MainActivity : ComponentActivity() {
                     val effectiveGridZoom = animConfig.effectiveGridZoom()
                     val effectiveWallpaperScale = animConfig.effectiveWallpaperScale()
 
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black)
-                    )
+                    if (!isTransparentSysWallpaper) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black)
+                        )
+                    }
 
                     if (isSuperWallpaper) {
                         MountainSuperWallpaperLayer(
@@ -697,6 +718,8 @@ class MainActivity : ComponentActivity() {
                             burnShiftYProvider = { lockBurnYState.intValue },
                             tiltProvider = deviceTiltState?.let { s -> { s.value } }
                         )
+                    } else if (isTransparentSysWallpaper) {
+                        // Window background & FLAG_SHOW_WALLPAPER directly reveal the Android system wallpaper without a second image
                     } else if (homeBackdropBmp != null) {
                         Image(
                             bitmap = homeBackdropBmp,
@@ -884,7 +907,7 @@ class MainActivity : ComponentActivity() {
                             } else if (!SystemGestureHelper.lockScreen(this@MainActivity)) {
                                 Toast.makeText(
                                     this@MainActivity,
-                                    "Enable Folio Home Screen Lock in Accessibility settings",
+                                    "Enable CrystalOSLauncher Screen Lock in Accessibility settings",
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 SystemGestureHelper.openAccessibilitySettings(this@MainActivity)
@@ -1152,6 +1175,14 @@ class MainActivity : ComponentActivity() {
                                 onUpdateAutoFocusSearch = { viewModel.updateAutoFocusSearch(it) },
                                 onUpdateWallpaperScrim = { viewModel.updateWallpaperScrim(it) },
                                 onUnhideApp = { pkg -> viewModel.unhideApp(pkg) },
+                                onSelectAppLanguage = { lang ->
+                                    viewModel.updateCustomizationConfig(customization.copy(appLanguage = lang))
+                                },
+                                onUpdateTransparentWallpaper = { enabled ->
+                                    viewModel.updateCustomizationConfig(
+                                        customization.copy(transparentSystemWallpaper = enabled)
+                                    )
+                                },
                                 signedInEmail = null,
                                 signedInDisplayName = null,
                                 isAuthBusy = isAuthBusy,
@@ -1272,6 +1303,14 @@ class MainActivity : ComponentActivity() {
                                     onUpdateAutoFocusSearch = { viewModel.updateAutoFocusSearch(it) },
                                     onUpdateWallpaperScrim = { viewModel.updateWallpaperScrim(it) },
                                     onUnhideApp = { pkg -> viewModel.unhideApp(pkg) },
+                                    onSelectAppLanguage = { lang ->
+                                        viewModel.updateCustomizationConfig(customization.copy(appLanguage = lang))
+                                    },
+                                    onUpdateTransparentWallpaper = { enabled ->
+                                        viewModel.updateCustomizationConfig(
+                                            customization.copy(transparentSystemWallpaper = enabled)
+                                        )
+                                    },
                                     signedInEmail = activeUser.email ?: activeUser.uid,
                                     signedInDisplayName = activeUser.displayName,
                                     isAuthBusy = isAuthBusy,

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Folio Home"
+rootProject.name = "CrystalOSLauncher"
 
 include(":app")

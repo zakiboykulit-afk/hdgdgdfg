@@ -4,6 +4,8 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -14,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,16 +63,32 @@ class LockScreenActivity : ComponentActivity() {
             val startInAod by startInAodState
             val scope = rememberCoroutineScope()
 
+            LaunchedEffect(customization.transparentSystemWallpaper) {
+                try {
+                    if (customization.transparentSystemWallpaper) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                        window.setFormat(PixelFormat.TRANSLUCENT)
+                        window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                        window.setBackgroundDrawable(ColorDrawable(AndroidColor.BLACK))
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+
             FolioHomeTheme(
                 themeMode = customization.themeMode,
                 accentPalette = customization.accentPalette,
                 fontOption = customization.appFont,
                 fontScale = customization.fontScale,
-                fontWeightBias = customization.fontWeightBias
+                fontWeightBias = customization.fontWeightBias,
+                appLanguage = customization.appLanguage
             ) {
                 key(gen) {
-                    val hasCustomPhoto = customization.lockCustomPhotoUri.isNotBlank()
-                    val useSuperWallpaper = !hasCustomPhoto && customization.superWallpaper != SuperWallpaperPreset.NONE
+                    val isTransparentSysWallpaper = customization.transparentSystemWallpaper
+                    val hasCustomPhoto = !isTransparentSysWallpaper && customization.lockCustomPhotoUri.isNotBlank()
+                    val useSuperWallpaper = !isTransparentSysWallpaper && !hasCustomPhoto && customization.superWallpaper != SuperWallpaperPreset.NONE
                     val superWakeState = remember { mutableFloatStateOf(if (startInAod) 0f else 1f) }
                     val superDragState = remember { mutableFloatStateOf(0f) }
                     val superAodVisState = remember { mutableFloatStateOf(1f) }
@@ -80,7 +99,13 @@ class LockScreenActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(androidx.compose.ui.graphics.Color.Black)
+                            .then(
+                                if (isTransparentSysWallpaper) {
+                                    Modifier
+                                } else {
+                                    Modifier.background(androidx.compose.ui.graphics.Color.Black)
+                                }
+                            )
                     ) {
                         if (useSuperWallpaper) {
                             MountainSuperWallpaperLayer(

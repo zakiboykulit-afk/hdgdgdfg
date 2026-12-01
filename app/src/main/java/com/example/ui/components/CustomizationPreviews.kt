@@ -144,23 +144,8 @@ fun SuitesDualPreviewCard(
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    if (config.superWallpaper == SuperWallpaperPreset.MOON) {
-                        MoonSuperWallpaperLayer(
-                            timeMood = config.superWallpaperTimeMood,
-                            isShowingLockOrAod = true,
-                            wakeProgress = 1f,
-                            aodVisibility = 1f,
-                            lockDragFraction = 0f,
-                            unlockFlyProgress = 0f,
-                            homePageProgress = 0f,
-                            drawerProgress = 0f,
-                            appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
-                            animateLiveSpin = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (config.superWallpaper.isProceduralPlanet) {
-                        PlanetarySuperWallpaperLayer(
+                    if (config.superWallpaper != SuperWallpaperPreset.NONE) {
+                        MountainSuperWallpaperLayer(
                             preset = config.superWallpaper,
                             timeMood = config.superWallpaperTimeMood,
                             isShowingLockOrAod = true,
@@ -171,15 +156,8 @@ fun SuitesDualPreviewCard(
                             homePageProgress = 0f,
                             drawerProgress = 0f,
                             appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
+                            moonQualityMode = config.moonQualityMode,
                             animateLiveSpin = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (config.superWallpaper == SuperWallpaperPreset.SNOW_MOUNTAIN) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_mountain_lock),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
@@ -242,23 +220,8 @@ fun SuitesDualPreviewCard(
                         .background(Color(0xFF12161C))
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                 ) {
-                    if (config.superWallpaper == SuperWallpaperPreset.MOON) {
-                        MoonSuperWallpaperLayer(
-                            timeMood = config.superWallpaperTimeMood,
-                            isShowingLockOrAod = false,
-                            wakeProgress = 1f,
-                            aodVisibility = 1f,
-                            lockDragFraction = 0f,
-                            unlockFlyProgress = 1f,
-                            homePageProgress = 0f,
-                            drawerProgress = 0f,
-                            appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
-                            animateLiveSpin = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (config.superWallpaper.isProceduralPlanet) {
-                        PlanetarySuperWallpaperLayer(
+                    if (config.superWallpaper != SuperWallpaperPreset.NONE) {
+                        MountainSuperWallpaperLayer(
                             preset = config.superWallpaper,
                             timeMood = config.superWallpaperTimeMood,
                             isShowingLockOrAod = false,
@@ -269,15 +232,8 @@ fun SuitesDualPreviewCard(
                             homePageProgress = 0f,
                             drawerProgress = 0f,
                             appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
+                            moonQualityMode = config.moonQualityMode,
                             animateLiveSpin = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (config.superWallpaper == SuperWallpaperPreset.SNOW_MOUNTAIN) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_mountain_home),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
@@ -431,7 +387,7 @@ fun ThemeAndFontPreviewCard(config: CustomizationConfig) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Good Evening, Folio",
+                                text = "Good Evening, CrystalOS",
                                 fontFamily = fontFam,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = (18f * config.fontScale).sp,
@@ -544,23 +500,8 @@ fun CombinedHomeGridDockPreviewCard(
                     .background(Color(0xFF10151C))
                     .border(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(screenCorner))
             ) {
-                if (config.superWallpaper == SuperWallpaperPreset.MOON) {
-                    MoonSuperWallpaperLayer(
-                        timeMood = config.superWallpaperTimeMood,
-                        isShowingLockOrAod = false,
-                        wakeProgress = 1f,
-                        aodVisibility = 1f,
-                        lockDragFraction = 0f,
-                        unlockFlyProgress = 1f,
-                        homePageProgress = 0f,
-                        drawerProgress = 0f,
-                        appLaunchProgress = 0f,
-                        qualityMode = config.moonQualityMode,
-                        animateLiveSpin = false,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else if (config.superWallpaper.isProceduralPlanet) {
-                    PlanetarySuperWallpaperLayer(
+                if (config.superWallpaper != SuperWallpaperPreset.NONE) {
+                    MountainSuperWallpaperLayer(
                         preset = config.superWallpaper,
                         timeMood = config.superWallpaperTimeMood,
                         isShowingLockOrAod = false,
@@ -571,7 +512,7 @@ fun CombinedHomeGridDockPreviewCard(
                         homePageProgress = 0f,
                         drawerProgress = 0f,
                         appLaunchProgress = 0f,
-                        qualityMode = config.moonQualityMode,
+                        moonQualityMode = config.moonQualityMode,
                         animateLiveSpin = false,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1123,23 +1064,8 @@ fun DualLockAndAodShrinkPreviewCard(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else if (config.superWallpaper == SuperWallpaperPreset.MOON) {
-                        MoonSuperWallpaperLayer(
-                            timeMood = config.superWallpaperTimeMood,
-                            isShowingLockOrAod = true,
-                            wakeProgress = 1f,
-                            aodVisibility = 1f,
-                            lockDragFraction = 0f,
-                            unlockFlyProgress = 0f,
-                            homePageProgress = 0f,
-                            drawerProgress = 0f,
-                            appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
-                            animateLiveSpin = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (config.superWallpaper.isProceduralPlanet) {
-                        PlanetarySuperWallpaperLayer(
+                    } else if (config.superWallpaper != SuperWallpaperPreset.NONE) {
+                        MountainSuperWallpaperLayer(
                             preset = config.superWallpaper,
                             timeMood = config.superWallpaperTimeMood,
                             isShowingLockOrAod = true,
@@ -1150,7 +1076,7 @@ fun DualLockAndAodShrinkPreviewCard(
                             homePageProgress = 0f,
                             drawerProgress = 0f,
                             appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
+                            moonQualityMode = config.moonQualityMode,
                             animateLiveSpin = false,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -1229,23 +1155,8 @@ fun DualLockAndAodShrinkPreviewCard(
                     val curBotC = lerp(portalBottomCorner.value, 16f, animProgress).dp
                     val shrinkShape = RoundedCornerShape(curTopC, curTopC, curBotC, curBotC)
 
-                    if (config.superWallpaper == SuperWallpaperPreset.MOON && config.aodEnabled) {
-                        MoonSuperWallpaperLayer(
-                            timeMood = config.superWallpaperTimeMood,
-                            isShowingLockOrAod = true,
-                            wakeProgress = animProgress,
-                            aodVisibility = 1f,
-                            lockDragFraction = 0f,
-                            unlockFlyProgress = 0f,
-                            homePageProgress = 0f,
-                            drawerProgress = 0f,
-                            appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
-                            animateLiveSpin = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else if (config.superWallpaper.isProceduralPlanet && config.aodEnabled) {
-                        PlanetarySuperWallpaperLayer(
+                    if (config.superWallpaper != SuperWallpaperPreset.NONE && config.aodEnabled) {
+                        MountainSuperWallpaperLayer(
                             preset = config.superWallpaper,
                             timeMood = config.superWallpaperTimeMood,
                             isShowingLockOrAod = true,
@@ -1256,7 +1167,7 @@ fun DualLockAndAodShrinkPreviewCard(
                             homePageProgress = 0f,
                             drawerProgress = 0f,
                             appLaunchProgress = 0f,
-                            qualityMode = config.moonQualityMode,
+                            moonQualityMode = config.moonQualityMode,
                             animateLiveSpin = false,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -1293,7 +1204,7 @@ fun DualLockAndAodShrinkPreviewCard(
                     val clockTop = when {
                         config.lockClockStyle == com.example.ui.customization.LockClockStyle.LUNAR_MINIMAL ->
                             lerp(h.value * 0.34f, 14f, animProgress).dp
-                        config.superWallpaper == SuperWallpaperPreset.MOON -> 14.dp
+                        config.superWallpaper != SuperWallpaperPreset.NONE -> 14.dp
                         config.aodWallpaperShrink -> lerp(h.value * 0.16f + portalSize.value + 8f, 18f, animProgress).dp
                         else -> 56.dp
                     }

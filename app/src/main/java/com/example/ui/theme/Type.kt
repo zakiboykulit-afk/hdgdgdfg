@@ -65,6 +65,14 @@ val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
+val RobotoCondensedFamily = FontFamily(
+    Font(R.font.roboto_condensed, FontWeight.Normal),
+    Font(R.font.roboto_condensed, FontWeight.Medium),
+    Font(R.font.roboto_condensed, FontWeight.SemiBold),
+    Font(R.font.roboto_condensed, FontWeight.Bold),
+    Font(R.font.roboto_condensed, FontWeight.ExtraBold)
+)
+
 fun fontFamilyFor(option: AppFontOption): FontFamily = when (option) {
     AppFontOption.GOOGLE_SANS -> GoogleSansFamily
     AppFontOption.PLUS_JAKARTA -> PlusJakartaSansFamily
@@ -73,6 +81,7 @@ fun fontFamilyFor(option: AppFontOption): FontFamily = when (option) {
     AppFontOption.SPACE_GROTESK -> SpaceGroteskFamily
     AppFontOption.PLAYFAIR -> PlayfairDisplayFamily
     AppFontOption.JETBRAINS_MONO -> JetBrainsMonoFamily
+    AppFontOption.CONDENSED_TALL -> RobotoCondensedFamily
 }
 
 fun buildTypography(

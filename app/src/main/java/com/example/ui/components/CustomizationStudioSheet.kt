@@ -95,6 +95,7 @@ import com.example.data.system.SystemAppsRepository
 import com.example.ui.customization.AodClockStyle
 import com.example.ui.customization.AodWallpaperShape
 import com.example.ui.customization.AppFontOption
+import com.example.ui.customization.AppLanguage
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
 import com.example.ui.customization.DrawerStyle
@@ -110,13 +111,16 @@ import com.example.ui.customization.LockClockStyle
 import com.example.ui.customization.LockCornerShortcut
 import com.example.ui.customization.LockDateFormat
 import com.example.ui.customization.LockPasswordCodec
+import com.example.ui.customization.LockTimeZonePresets
 import com.example.ui.customization.MoonQualityMode
+import com.example.ui.customization.SuperWallpaperCategory
 import com.example.ui.customization.SuperWallpaperPreset
 import com.example.ui.customization.SuperWallpaperTimeMood
 import com.example.ui.customization.ThemeAccentPalette
 import com.example.ui.customization.ThemeMode
 import com.example.ui.customization.ThemeSuitePreset
 import com.example.ui.customization.ThemeSuites
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.fontFamilyFor
 import com.example.ui.transition.AnimationConfig
 import kotlin.math.roundToInt
@@ -159,6 +163,7 @@ fun CustomizationStudioSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val appStrings = LocalAppStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -236,12 +241,12 @@ fun CustomizationStudioSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Customization Studio",
+                        text = appStrings.studioTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Themes, fonts, icons, folders, lock screen & motion",
+                        text = appStrings.studioSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -252,7 +257,7 @@ fun CustomizationStudioSheet(
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Reset")
+                    Text(appStrings.studioReset)
                 }
             }
 
@@ -264,10 +269,17 @@ fun CustomizationStudioSheet(
                 divider = {}
             ) {
                 StudioTab.entries.forEach { tab ->
+                    val tabLabel = when (tab) {
+                        StudioTab.SUITES -> appStrings.tabSuites
+                        StudioTab.THEME -> appStrings.tabThemeFont
+                        StudioTab.HOME -> appStrings.tabHomeFolders
+                        StudioTab.LOCK -> appStrings.tabLockAod
+                        StudioTab.MOTION -> appStrings.tabMotion
+                    }
                     Tab(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        text = { Text(tab.title) },
+                        text = { Text(tabLabel) },
                         modifier = Modifier.testTag("studio_tab_${tab.name.lowercase()}")
                     )
                 }
@@ -290,7 +302,7 @@ fun CustomizationStudioSheet(
                         onApplySuite = onApplySuite,
                         onExportJson = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("FolioTheme", config.toJsonString()))
+                            cm?.setPrimaryClip(ClipData.newPlainText("CrystalOSTheme", config.toJsonString()))
                             Toast.makeText(context, "Theme code copied to clipboard", Toast.LENGTH_SHORT).show()
                         },
                         onOpenImport = {
@@ -414,7 +426,7 @@ fun CustomizationStudioSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Paste a shared Folio Home JSON theme code below:",
+                        text = "Paste a shared CrystalOSLauncher JSON theme code below:",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
@@ -648,7 +660,34 @@ private fun ThemeAndFontTabContent(
         }
     }
 
-    StudioCard(title = "Language & Grammatical Gender (Android 14+)") {
+    val appStrings = LocalAppStrings.current
+    StudioCard(title = appStrings.appLanguageCardTitle) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AppLanguage.entries.forEach { lang ->
+                FilterChip(
+                    selected = config.appLanguage == lang,
+                    onClick = { onUpdateConfig(config.copy(appLanguage = lang)) },
+                    label = {
+                        Text(
+                            text = if (lang == AppLanguage.SYSTEM || lang == AppLanguage.ENGLISH) {
+                                lang.nativeName
+                            } else {
+                                "${lang.nativeName} · ${lang.englishName}"
+                            }
+                        )
+                    },
+                    modifier = Modifier.testTag("app_language_${lang.name.lowercase()}")
+                )
+            }
+        }
+    }
+
+    StudioCard(title = appStrings.languageGenderCardTitle) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -670,7 +709,7 @@ private fun ThemeAndFontTabContent(
         ) {
             Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("System Language & Region Settings")
+            Text(appStrings.systemLanguageSettingsBtn)
         }
     }
 }
@@ -1265,7 +1304,9 @@ private fun LockAndAodTabContent(
         Text("Screen-Off → Auto AOD")
     }
 
-    StudioCard(title = "Xiaomi Super Wallpaper (AOD · Lock · Home)") {
+    var selectedSuperCategory by remember { mutableStateOf<SuperWallpaperCategory?>(null) }
+
+    StudioCard(title = "CrystalOS Super Wallpapers (18 Live 3D Scenes)") {
         Text(
             text = config.superWallpaper.subtitle,
             style = MaterialTheme.typography.bodySmall,
@@ -1277,7 +1318,37 @@ private fun LockAndAodTabContent(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SuperWallpaperPreset.entries.forEach { preset ->
+            FilterChip(
+                selected = selectedSuperCategory == null,
+                onClick = { selectedSuperCategory = null },
+                label = { Text("All (18)") }
+            )
+            listOf(
+                SuperWallpaperCategory.MOUNTAIN_NATURE,
+                SuperWallpaperCategory.COSMOS_PLANETS,
+                SuperWallpaperCategory.GEOMETRY_CYBER
+            ).forEach { cat ->
+                FilterChip(
+                    selected = selectedSuperCategory == cat,
+                    onClick = { selectedSuperCategory = cat },
+                    label = { Text(cat.displayName) }
+                )
+            }
+        }
+        val visiblePresets = remember(selectedSuperCategory) {
+            when (selectedSuperCategory) {
+                null -> SuperWallpaperPreset.entries
+                else -> listOf(SuperWallpaperPreset.NONE) +
+                    SuperWallpaperPreset.entries.filter { it.category == selectedSuperCategory }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            visiblePresets.forEach { preset ->
                 FilterChip(
                     selected = config.superWallpaper == preset,
                     onClick = {
@@ -1299,6 +1370,14 @@ private fun LockAndAodTabContent(
                         }
                         onUpdateConfig(updated)
                     },
+                    leadingIcon = {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(preset.swatchColorHex))
+                        )
+                    },
                     label = { Text(preset.displayName) },
                     modifier = Modifier.testTag("super_wallpaper_chip_${preset.name.lowercase()}")
                 )
@@ -1307,9 +1386,9 @@ private fun LockAndAodTabContent(
 
         if (config.superWallpaper != SuperWallpaperPreset.NONE) {
             Text(
-                text = when (config.superWallpaper) {
-                    SuperWallpaperPreset.SNOW_MOUNTAIN -> "Mountain Lighting"
-                    SuperWallpaperPreset.CLOUDS -> "Sky Atmosphere"
+                text = when (config.superWallpaper.category) {
+                    SuperWallpaperCategory.MOUNTAIN_NATURE -> "Atmosphere & Lighting"
+                    SuperWallpaperCategory.GEOMETRY_CYBER -> "Crystal & Ambient Light"
                     else -> "Planetary Lighting"
                 },
                 style = MaterialTheme.typography.labelMedium
@@ -1330,38 +1409,36 @@ private fun LockAndAodTabContent(
                 }
             }
 
-            if (config.superWallpaper.isProceduralPlanet) {
-                Text(
-                    text = "Render Quality (Crisp · Zero Blur)",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    MoonQualityMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = config.moonQualityMode == mode,
-                            onClick = { onUpdateConfig(config.copy(moonQualityMode = mode)) },
-                            label = { Text(mode.displayName) },
-                            modifier = Modifier.testTag("moon_quality_chip_${mode.name.lowercase()}")
-                        )
-                    }
+            Text(
+                text = "Render Quality (Crisp · Zero Blur)",
+                style = MaterialTheme.typography.labelMedium
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MoonQualityMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = config.moonQualityMode == mode,
+                        onClick = { onUpdateConfig(config.copy(moonQualityMode = mode)) },
+                        label = { Text(mode.displayName) },
+                        modifier = Modifier.testTag("moon_quality_chip_${mode.name.lowercase()}")
+                    )
                 }
-                Text(
-                    text = config.moonQualityMode.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
+            Text(
+                text = config.moonQualityMode.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             StudioSwitchRow(
-                label = if (config.superWallpaper.isProceduralPlanet) {
-                    "Razor-Sharp 3D Orbit Fly-Through (Unlock)"
-                } else {
-                    "Razor-Sharp Mountain Fly-Through (Unlock)"
+                label = when (config.superWallpaper.category) {
+                    SuperWallpaperCategory.COSMOS_PLANETS -> "Razor-Sharp 3D Orbit Fly-Through (Unlock)"
+                    SuperWallpaperCategory.GEOMETRY_CYBER -> "Razor-Sharp 3D Depth Fly-Through (Unlock)"
+                    else -> "Razor-Sharp 3D Summit Fly-Through (Unlock)"
                 },
                 checked = config.superWallpaperNoBlur,
                 onCheckedChange = { onUpdateConfig(config.copy(superWallpaperNoBlur = it)) }
@@ -1385,6 +1462,15 @@ private fun LockAndAodTabContent(
                     selected = config.lockClockStyle == style,
                     onClick = {
                         val updated = when {
+                            style == LockClockStyle.IOS_LONG && config.lockClockStyle != LockClockStyle.IOS_LONG -> config.copy(
+                                lockClockStyle = style,
+                                lockClockFont = AppFontOption.CONDENSED_TALL,
+                                lockClockWidthScale = 0.94f,
+                                lockClockHeightScale = 1.50f,
+                                lockClockWeight = 700,
+                                lockClockOpacity = 0.96f,
+                                lockShowTimeZoneLabel = true
+                            )
                             style == LockClockStyle.TALL_GLASS && config.lockClockStyle != LockClockStyle.TALL_GLASS -> config.copy(
                                 lockClockStyle = style,
                                 lockClockWidthScale = 0.94f,
@@ -1477,8 +1563,8 @@ private fun LockAndAodTabContent(
         StudioSliderRow(
             label = "Clock Height (Stretch)",
             valueText = "${(config.lockClockHeightScale * 100).roundToInt()}%",
-            value = config.lockClockHeightScale,
-            valueRange = 0.70f..2.40f,
+            value = config.lockClockHeightScale.coerceIn(0.70f, 2.50f),
+            valueRange = 0.70f..2.50f,
             onValueChange = { onUpdateConfig(config.copy(lockClockHeightScale = it)) }
         )
 
@@ -1507,6 +1593,45 @@ private fun LockAndAodTabContent(
             value = config.lockClockBlurDp,
             valueRange = 0f..20f,
             onValueChange = { onUpdateConfig(config.copy(lockClockBlurDp = it)) }
+        )
+
+        Text(
+            text = "Clock Time Zone Offset",
+            style = MaterialTheme.typography.labelMedium
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LockTimeZonePresets.options.forEach { (zoneId, label) ->
+                FilterChip(
+                    selected = config.lockClockTimeZoneId == zoneId,
+                    onClick = {
+                        onUpdateConfig(
+                            config.copy(
+                                lockClockTimeZoneId = zoneId,
+                                lockShowTimeZoneLabel = if (zoneId.isNotEmpty()) true else config.lockShowTimeZoneLabel
+                            )
+                        )
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("lock_clock_tz_${label.lowercase().replace(" ", "_")}")
+                )
+            }
+        }
+        StudioSwitchRow(
+            label = "Show Timezone Label Below Clock",
+            checked = config.lockShowTimeZoneLabel || config.lockClockTimeZoneId.isNotBlank(),
+            onCheckedChange = { enabled ->
+                onUpdateConfig(
+                    config.copy(
+                        lockShowTimeZoneLabel = enabled,
+                        lockClockTimeZoneId = if (!enabled) "" else config.lockClockTimeZoneId
+                    )
+                )
+            }
         )
 
         Row(

@@ -40,7 +40,7 @@ private fun planetarySmoothStep(edge0: Float, edge1: Float, x: Float): Float {
 }
 
 // Unified high-speed zero-blur AGSL 3D Super Wallpaper shader:
-// uPresetId: 0 = Mars, 1 = Earth, 2 = Saturn + 3D ray-traced rings, 3 = Stratosphere Clouds
+// uPresetId: 0=Mars, 1=Earth, 2=Saturn, 3=Clouds, 4=Jupiter, 5=Neptune, 6=BlackHole, 7=SolarEclipse, 8=OrionNebula
 private const val PLANETARY_AGSL_SRC = """
 uniform float2 uRes;
 uniform float3 uGeom;
@@ -308,8 +308,117 @@ half4 main(float2 fragCoord) {
         return half4(clamp(outCol * visAlpha, 0.0, 1.0), 1.0);
     }
 
+    // GARGANTUA BLACK HOLE (presetId ~ 6.0) — Fullscreen gravitational lensing + photon ring + accretion disk
+    if (presetId > 5.5 && presetId < 6.5) {
+        float2 bhRel = rel * mix(1.0, 0.85, flyEase);
+        float2 warpRel = float2(bhRel.x, bhRel.y * 1.0);
+        float d2 = dot(warpRel, warpRel);
+        float d = sqrt(max(d2, 1e-5));
+        float shadowR = 0.56;
+
+        // Relativistic gravitational deflection for background stars
+        float lensPull = (shadowR * shadowR * 0.85) / max(d2, 0.08);
+        float2 lensedUv = (fragCoord / max(uRes.x, 1.0)) + normalize(warpRel + 1e-4) * lensPull * 0.14;
+        float lensedStars = starVis > 0.005
+            ? (starLayer(lensedUv, 14.0, timeSec, 2.0, 0.960) + starLayer(lensedUv + 0.21, 25.0, timeSec * 1.1, 9.0, 0.966) * 0.65) * starVis
+            : 0.0;
+        float3 col = float3(lensedStars * 0.92, lensedStars * 0.95, lensedStars);
+
+        // Upper + lower gravitationally bent accretion halo wrapping around the shadow
+        float haloR = abs(d - shadowR * 1.14);
+        float haloEnv = exp(-haloR * 11.0) * smoothstep(shadowR * 0.96, shadowR * 1.04, d);
+        float swirlA = noise3(float3(atan(warpRel.y, warpRel.x) * 2.5 - timeSec * 0.35, d * 9.0, timeSec * 0.08));
+        float3 diskWarm = float3(1.00, 0.72, 0.34);
+        float3 diskHot = float3(1.00, 0.95, 0.84);
+        float doppler = clamp(0.75 - warpRel.x * 0.42, 0.35, 1.25);
+
+        // Tilted primary equatorial accretion disk
+        float tiltAng = 0.18 + flyEase * 0.12;
+        float ct = cos(tiltAng);
+        float st = sin(tiltAng);
+        float2 dRot = float2(warpRel.x * ct - warpRel.y * st, warpRel.x * st + warpRel.y * ct);
+        float diskY = abs(dRot.y);
+        float diskThick = mix(0.055, 0.025, clamp(abs(dRot.x) / 1.8, 0.0, 1.0));
+        float diskBand = exp(-diskY / diskThick) * smoothstep(shadowR * 0.86, shadowR * 1.25, abs(dRot.x)) * smoothstep(2.45, 0.75, length(float2(dRot.x, dRot.y * 3.8)));
+        float diskDetail = 0.65 + 0.55 * noise3(float3(dRot.x * 5.0 - timeSec * 0.55, dRot.y * 18.0, d * 4.0));
+
+        // Photon ring razor edge around black shadow
+        float photonRing = exp(-abs(d - shadowR * 1.02) * 42.0) * 1.35;
+
+        float3 accCol = mix(diskWarm, diskHot, clamp(swirlA * 0.7 + haloEnv * 0.4, 0.0, 1.0)) * doppler;
+        col += accCol * (haloEnv * (0.55 + swirlA * 0.65) + diskBand * diskDetail * 1.25);
+        col += diskHot * photonRing;
+
+        // Pitch-black event horizon (allow front equatorial disk band to pass IN FRONT of lower half of shadow!)
+        float frontDiskMask = clamp(diskBand * smoothstep(0.0, 0.08, dRot.y + 0.03) * 1.35, 0.0, 1.0);
+        float horizonMask = smoothstep(shadowR * 1.01, shadowR * 0.97, d) * (1.0 - frontDiskMask * 0.85);
+        col *= (1.0 - horizonMask);
+
+        return half4(clamp(col * visAlpha, 0.0, 1.0), 1.0);
+    }
+
+    // SOLAR ECLIPSE (presetId ~ 7.0) — Total lunar occultation + sweeping solar corona + diamond ring flare
+    if (presetId > 6.5 && presetId < 7.5) {
+        float ang = atan(rel.y, rel.x);
+        float d = rDist;
+        float occR = 0.74;
+
+        float3 col = spaceCol * smoothstep(occR * 0.98, occR * 1.35, d);
+        if (d > occR * 0.96) {
+            float rayN = noise3(float3(cos(ang) * 3.2, sin(ang) * 3.2, d * 2.2 - timeSec * 0.14));
+            float rayFine = noise3(float3(cos(ang) * 9.0, sin(ang) * 9.0, timeSec * 0.10));
+            float streamer = pow(clamp(0.45 + 0.65 * rayN * (0.6 + 0.4 * rayFine), 0.0, 1.2), 1.8);
+            float radialFall = exp(-(d - occR) * mix(3.4, 2.2, wakeEase));
+            float innerLimb = exp(-abs(d - occR) * 26.0);
+
+            float3 coronaCol = mix(float3(0.45, 0.68, 1.00), float3(1.00, 0.95, 0.88), innerLimb);
+            float3 prominence = float3(1.00, 0.34, 0.24) * exp(-abs(d - occR) * 44.0) * smoothstep(0.55, 0.88, rayFine);
+            col += coronaCol * radialFall * streamer * (0.55 + 0.55 * max(wakeEase, flyEase)) + prominence * 0.85;
+            col += float3(1.00, 0.96, 0.86) * innerLimb * 0.95;
+
+            // Diamond Ring flare on upper-left limb blooming during Lock/Home
+            float2 dPos = float2(-0.56, -0.49) * (occR / 0.74);
+            float dFlare = length(rel - dPos);
+            float flareGlow = exp(-dFlare * 11.0) * (0.45 + 0.85 * wakeEase) + exp(-dFlare * 38.0) * 1.4;
+            float spikes = exp(-abs(rel.y - dPos.y) * 38.0) * exp(-abs(rel.x - dPos.x) * 4.5)
+                         + exp(-abs(rel.x - dPos.x) * 38.0) * exp(-abs(rel.y - dPos.y) * 4.5);
+            col += float3(1.0, 0.92, 0.78) * (flareGlow + spikes * 0.65 * wakeEase);
+        }
+        float limbCut = smoothstep(occR * 0.985, occR * 1.015, d);
+        col *= limbCut;
+        return half4(clamp(col * visAlpha, 0.0, 1.0), 1.0);
+    }
+
+    // ORION NEBULA (presetId ~ 8.0) — Volumetric emission dust + Trapezium star core
+    if (presetId > 7.5) {
+        float2 pNeb = rel * mix(1.45, 0.75, flyEase);
+        float aodClip = smoothstep(1.35, 0.55, length(pNeb)) + max(wakeEase, flyEase);
+        aodClip = clamp(aodClip, 0.0, 1.0);
+
+        float3 np = float3(pNeb.x * 1.35 + yaw * 0.5, pNeb.y * 1.35 + pitch * 0.5, timeSec * 0.025);
+        float nWarp = fbm2(np * 1.6);
+        float nCloud = (qual > 0.5) ? fbm3(np * 2.7 + nWarp * 1.15) : fbm2(np * 2.7 + nWarp * 1.15);
+        float filament = 1.0 - abs(noise3(np * 5.2 + nCloud * 1.3) - 0.5) * 2.0;
+
+        float3 tealGas = float3(0.08, 0.62, 0.78);
+        float3 magentaGas = float3(0.86, 0.24, 0.68);
+        float3 goldCore = float3(1.00, 0.84, 0.62);
+        float coreFall = exp(-dot(pNeb, pNeb) * 1.85);
+
+        float3 nebCol = mix(tealGas, magentaGas, smoothstep(0.28, 0.76, nWarp));
+        nebCol *= smoothstep(0.24, 0.84, nCloud) * (0.65 + 0.55 * filament);
+        nebCol += goldCore * coreFall * (0.45 + 0.55 * nCloud);
+
+        float2 nStUv = (fragCoord / max(uRes.x, 1.0)) - float2(yaw * 0.02, pitch * 0.015);
+        float sA = starLayer(nStUv, 16.0, timeSec, 3.0, 0.945);
+        float sB = starLayer(nStUv + float2(0.19, 0.43), 28.0, timeSec * 1.2, 11.0, 0.955) * 0.72;
+        float3 denseStars = float3(sA + sB) * float3(0.92, 0.96, 1.0);
+        float3 finalNeb = (nebCol + denseStars * max(wakeEase, flyEase) * 0.85) * aodClip;
+        return half4(clamp(finalNeb * visAlpha, 0.0, 1.0), 1.0);
+    }
+
     // CLOUDS (presetId around 3.0) — Orbital Cloud World on AOD -> Fullscreen Sunlit Stratosphere Cloud Sea on Home!
-    if (presetId > 2.5) {
+    if (presetId > 2.5 && presetId < 3.5) {
         if (r2 >= 1.0) {
             return half4(clamp(spaceCol * visAlpha, 0.0, 1.0), 1.0);
         }
@@ -372,6 +481,56 @@ half4 main(float2 fragCoord) {
     float ndlMacro = dot(sp, lSp);
     float macroGate = smoothstep(-0.07, 0.13, ndlMacro);
     bool isLitHemisphere = ndlMacro > -0.12;
+
+    // JUPITER (presetId ~ 4.0) — Zonal gas belts + Great Red Spot anticyclone
+    if (presetId > 3.5 && presetId < 4.5) {
+        float warp = fbm2(sp * 3.8);
+        float fine = (qual > 0.5) ? fbm3(sp * float3(5.0, 18.0, 5.0) + warp * 0.75) : fbm2(sp * float3(5.0, 16.0, 5.0) + warp * 0.75);
+        float lat = sp.y + (warp - 0.5) * 0.14 + (fine - 0.5) * 0.04;
+        float belts = 0.5 + 0.5 * sin(lat * 28.0 + sin(lat * 11.0) * 1.2);
+        float3 creamZone = float3(0.95, 0.89, 0.78);
+        float3 ochreBelt = float3(0.76, 0.48, 0.30);
+        float3 slateBelt = float3(0.46, 0.38, 0.34);
+        float3 albJ = mix(ochreBelt, creamZone, smoothstep(0.2, 0.82, belts));
+        albJ = mix(albJ, slateBelt, smoothstep(0.65, 0.95, abs(sp.y)) * 0.75);
+
+        // Great Red Spot near southern tropical belt
+        float3 spotCenter = normalize(float3(0.28, 0.24, 0.93));
+        float3 dSpot = sp - spotCenter;
+        float spotEll = length(float2(dSpot.x * 0.82, dSpot.y * 1.48));
+        float grsMask = smoothstep(0.24, 0.08, spotEll) * smoothstep(0.0, 0.35, sp.z);
+        float swirl = 0.5 + 0.5 * sin(spotEll * 34.0 + atan(dSpot.y, dSpot.x) * 2.0);
+        albJ = mix(albJ, mix(float3(0.78, 0.28, 0.17), float3(0.96, 0.56, 0.36), swirl), grsMask * 0.92);
+
+        float ndlJ = max(dot(sp, lSp), 0.0);
+        float limb = pow(max(vn.z, 0.02), 0.32);
+        float atmo = pow(1.0 - max(vn.z, 0.0), 8.0) * smoothstep(-0.05, 0.5, ndlMacro) * 0.25;
+        float3 litJ = albJ * (0.02 + ndlJ * macroGate * limb * 1.08) + float3(0.98, 0.82, 0.64) * atmo;
+        float edgeAA = smoothstep(1.0, 0.994, rDist);
+        return half4(clamp(mix(spaceCol, litJ, edgeAA) * visAlpha, 0.0, 1.0), 1.0);
+    }
+
+    // NEPTUNE (presetId ~ 5.0) — Cobalt ice giant + supersonic white methane cirrus streaks
+    if (presetId > 4.5 && presetId < 5.5) {
+        float warp = fbm2(sp * 3.2 + float3(timeSec * 0.015, 0.0, 0.0));
+        float bands = 0.5 + 0.5 * sin(sp.y * 18.0 + (warp - 0.5) * 3.0);
+        float3 deepCobalt = float3(0.07, 0.20, 0.66);
+        float3 azureBand = float3(0.20, 0.48, 0.94);
+        float3 albN = mix(deepCobalt, azureBand, bands);
+
+        float3 spotN = sp - normalize(float3(-0.22, 0.16, 0.96));
+        float darkSpot = smoothstep(0.20, 0.06, length(float2(spotN.x * 0.78, spotN.y * 1.4))) * smoothstep(0.0, 0.3, sp.z);
+        albN = mix(albN, float3(0.03, 0.09, 0.38), darkSpot * 0.82);
+
+        float cirrus = smoothstep(0.68, 0.90, noise3(sp * float3(2.2, 22.0, 2.2) + float3(timeSec * 0.03, 0.0, 0.0)));
+        albN = mix(albN, float3(0.88, 0.95, 1.0), cirrus * 0.62);
+
+        float ndlN = max(dot(sp, lSp), 0.0);
+        float atmoN = pow(1.0 - max(vn.z, 0.0), 6.5) * smoothstep(-0.06, 0.52, ndlMacro) * 0.45;
+        float3 litN = albN * (0.02 + ndlN * macroGate * 1.06) + float3(0.32, 0.68, 1.0) * atmoN;
+        float edgeAA = smoothstep(1.0, 0.994, rDist);
+        return half4(clamp(mix(spaceCol, litN, edgeAA) * visAlpha, 0.0, 1.0), 1.0);
+    }
 
     // MARS (presetId ~ 0.0)
     if (presetId < 0.5) {
@@ -628,6 +787,11 @@ fun PlanetarySuperWallpaperLayer(
         SuperWallpaperPreset.EARTH -> 1f
         SuperWallpaperPreset.SATURN -> 2f
         SuperWallpaperPreset.CLOUDS -> 3f
+        SuperWallpaperPreset.JUPITER -> 4f
+        SuperWallpaperPreset.NEPTUNE -> 5f
+        SuperWallpaperPreset.BLACK_HOLE -> 6f
+        SuperWallpaperPreset.SOLAR_ECLIPSE -> 7f
+        SuperWallpaperPreset.NEBULA_CORE -> 8f
         else -> 0f
     }
 
@@ -730,6 +894,11 @@ fun PlanetarySuperWallpaperLayer(
                 SuperWallpaperPreset.MARS -> Triple(Color(0xFFE08860), Color(0xFF9C4728), Color(0xFF28110B))
                 SuperWallpaperPreset.EARTH -> Triple(Color(0xFF7FD0FF), Color(0xFF1F63B0), Color(0xFF071A38))
                 SuperWallpaperPreset.SATURN -> Triple(Color(0xFFF7E5BE), Color(0xFFC29B63), Color(0xFF332617))
+                SuperWallpaperPreset.JUPITER -> Triple(Color(0xFFF3D4B0), Color(0xFFC77346), Color(0xFF381E14))
+                SuperWallpaperPreset.NEPTUNE -> Triple(Color(0xFF7EC2FF), Color(0xFF2559D4), Color(0xFF091746))
+                SuperWallpaperPreset.BLACK_HOLE -> Triple(Color(0xFFFFD88E), Color(0xFFCC6818), Color(0xFF000000))
+                SuperWallpaperPreset.SOLAR_ECLIPSE -> Triple(Color(0xFFFFFFFF), Color(0xFF6BA6FF), Color(0xFF000000))
+                SuperWallpaperPreset.NEBULA_CORE -> Triple(Color(0xFFFF92E2), Color(0xFF2C7FD6), Color(0xFF08091A))
                 else -> Triple(Color(0xFFF6FAFF), Color(0xFF5389CC), Color(0xFF132D58))
             }
             fallbackPath.reset()

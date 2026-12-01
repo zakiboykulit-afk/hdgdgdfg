@@ -34,13 +34,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.i18n.LocalAppLocale
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun AtAGlanceHeader(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val appLocale = LocalAppLocale.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     DisposableEffect(context) {
@@ -65,11 +66,14 @@ fun AtAGlanceHeader(modifier: Modifier = Modifier) {
 
     val is24Hour = DateFormat.is24HourFormat(context)
     val timePattern = if (is24Hour) "HH:mm" else "h:mm"
-    val timeText = remember(nowMillis, is24Hour) {
-        SimpleDateFormat(timePattern, Locale.getDefault()).format(Date(nowMillis))
+    val timeText = remember(nowMillis, is24Hour, appLocale) {
+        SimpleDateFormat(timePattern, appLocale).format(Date(nowMillis))
     }
-    val dateText = remember(nowMillis) {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(nowMillis))
+    val datePattern = remember(appLocale) {
+        DateFormat.getBestDateTimePattern(appLocale, "EEEMMMd")
+    }
+    val dateText = remember(nowMillis, datePattern, appLocale) {
+        SimpleDateFormat(datePattern, appLocale).format(Date(nowMillis))
     }
 
     val shadow = remember {

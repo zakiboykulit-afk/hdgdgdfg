@@ -173,15 +173,22 @@ import com.example.ui.customization.LockClockStyle
 import com.example.ui.customization.LockCornerShortcut
 import com.example.ui.customization.LockPasswordCodec
 import com.example.ui.customization.SuperWallpaperPreset
+import com.example.ui.i18n.LocalAppLocale
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.fontFamilyFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -452,6 +459,8 @@ fun LockScreenAndAodView(
     val hostView = LocalView.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val appLocale = LocalAppLocale.current
+    val appStrings = LocalAppStrings.current
 
     // Auto-wake from SCREEN_OFF into real-style AOD when configured
     LaunchedEffect(displayState, config.realScreenOffAutoAod, config.aodEnabled, config.transitionSpeedScale) {
@@ -509,7 +518,17 @@ fun LockScreenAndAodView(
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var batteryPct by remember { mutableIntStateOf(readBatteryPercent(context)) }
     var isCharging by remember { mutableStateOf(readBatteryCharging(context)) }
-    val nextAlarmText = remember(nowMillis) { readNextAlarmLabel(context) }
+    val nextAlarmText = remember(nowMillis, appLocale) { readNextAlarmLabel(context, appLocale) }
+
+    // Precision 1-second ticker while Lock Screen is actively visible (keeps runtime timezone shifts tight without waking AOD)
+    LaunchedEffect(displayState) {
+        if (displayState == LockDisplayState.LOCK_SCREEN) {
+            while (true) {
+                nowMillis = System.currentTimeMillis()
+                delay(1_000L)
+            }
+        }
+    }
 
     // Burn-in pixel shift in AOD mode (stored in non-delegated state so shifts don't recompose the lock tree)
     val burnShiftXState = remember { mutableIntStateOf(0) }
@@ -580,19 +599,24 @@ fun LockScreenAndAodView(
         label = "screenOffToAodVisibility"
     )
 
-    val hasCustomPhoto = config.lockCustomPhotoUri.isNotBlank()
-    val isSuperWallpaper = !hasCustomPhoto && config.superWallpaper != SuperWallpaperPreset.NONE
-    val customPhoto = rememberDecodedPhotoBitmap(config.lockCustomPhotoUri)
+    val isTransparentSysWallpaper = config.transparentSystemWallpaper
+    val hasCustomPhoto = !isTransparentSysWallpaper && config.lockCustomPhotoUri.isNotBlank()
+    val isSuperWallpaper = !isTransparentSysWallpaper && !hasCustomPhoto && config.superWallpaper != SuperWallpaperPreset.NONE
+    val customPhoto = if (isTransparentSysWallpaper) null else rememberDecodedPhotoBitmap(config.lockCustomPhotoUri)
     val systemWallpaperBitmap = rememberSystemWallpaperBitmap(
-        enabled = config.lockUseSystemWallpaper
+        enabled = !isTransparentSysWallpaper && config.lockUseSystemWallpaper
     )
-    val bundledLockWallpaperBitmap = rememberDrawableWallpaperBitmap(R.drawable.img_mountain_lock)
+    val bundledLockWallpaperBitmap = if (isTransparentSysWallpaper) null else rememberDrawableWallpaperBitmap(R.drawable.img_mountain_lock)
     val systemPalette = rememberSystemWallpaperPalette(
-        enabled = config.lockUseSystemWallpaper
+        enabled = !isTransparentSysWallpaper && config.lockUseSystemWallpaper
     )
-    val activeWallpaperBitmap = customPhoto
-        ?: (if (config.lockUseSystemWallpaper) systemWallpaperBitmap else null)
-        ?: bundledLockWallpaperBitmap
+    val activeWallpaperBitmap = if (isTransparentSysWallpaper) {
+        null
+    } else {
+        customPhoto
+            ?: (if (config.lockUseSystemWallpaper) systemWallpaperBitmap else null)
+            ?: bundledLockWallpaperBitmap
+    }
 
     val containerSizeState = remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(onSuperWallpaperMotionChanged) {
@@ -869,7 +893,18 @@ fun LockScreenAndAodView(
                         translationY = dragY * 0.35f
                     }
             ) {
-                if (hasExternalSuperWallpaperBackdrop && isSuperWallpaper) {
+                if (isTransparentSysWallpaper) {
+                    // Transparent lock screen reveals Android's real system/live wallpaper underneath;
+                    // fade in an OLED black veil only when dimming into AOD / SCREEN_OFF.
+                    if (showFallbackBlackVeil) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = (1f - wakeProgressState.value).coerceIn(0f, 1f) }
+                                .background(Color.Black)
+                        )
+                    }
+                } else if (hasExternalSuperWallpaperBackdrop && isSuperWallpaper) {
                     // External Super Wallpaper layer renders pure OLED AOD -> Lock -> Home with zero blur
                 } else if (shrinkEnabled) {
                     // Pure black OLED backdrop behind the shrinking in-app wallpaper portal
@@ -1168,10 +1203,8 @@ fun LockScreenAndAodView(
 
                 fun computeAodClockY(measuredClockH: Int): Float = when {
                     isLunarClock -> aodLunarClockY
-                    isSuperWallpaper && config.superWallpaper == SuperWallpaperPreset.MOON ->
-                        (maxHeightPx * 0.09f).coerceAtLeast(lockTopY)
+                    isSuperWallpaper -> (maxHeightPx * 0.09f).coerceAtLeast(lockTopY)
                     isShrunkPortalActive -> aodBelowPortalY
-                    isSuperWallpaper -> (maxHeightPx * 0.12f).coerceAtLeast(lockTopY)
                     else -> ((maxHeightPx - measuredClockH) * 0.38f).coerceAtLeast(lockTopY)
                 }
 
@@ -1242,7 +1275,7 @@ fun LockScreenAndAodView(
                                         )
                                 ) {
                                     Text(
-                                        text = config.aodMonogramText.ifBlank { "FOLIO" },
+                                        text = config.aodMonogramText.ifBlank { "CRYSTAL" },
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             letterSpacing = 3.sp,
                                             fontFamily = fontFamilyFor(config.lockClockFont)
@@ -1368,7 +1401,7 @@ fun LockScreenAndAodView(
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
                                                     w = (w + dragAmount.x / 220f).coerceIn(0.55f, 1.65f)
-                                                    h = (h + dragAmount.y / 180f).coerceIn(0.70f, 2.40f)
+                                                    h = (h + dragAmount.y / 180f).coerceIn(0.70f, 2.50f)
                                                     onUpdateConfig(
                                                         latestCfg.copy(
                                                             lockClockWidthScale = w,
@@ -1395,7 +1428,7 @@ fun LockScreenAndAodView(
                     // Ambient battery text when in AOD (LUNAR_MINIMAL embeds battery directly under AOD date)
                     if (!isLunarClock && config.lockWidgetsEnabled && !isPastHalfWake) {
                         Text(
-                            text = "${if (isCharging) "Charging · " else ""}$batteryPct%",
+                            text = "${if (isCharging) appStrings.chargingPrefix else ""}$batteryPct%",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             modifier = Modifier.graphicsLayer {
@@ -1631,8 +1664,8 @@ fun LockScreenAndAodView(
                         Text(
                             text = when (displayState) {
                                 LockDisplayState.SCREEN_OFF -> ""
-                                LockDisplayState.AOD -> "Tap screen · Hold fingerprint"
-                                LockDisplayState.LOCK_SCREEN -> "Swipe up · Hold fingerprint"
+                                LockDisplayState.AOD -> appStrings.aodTapHint
+                                LockDisplayState.LOCK_SCREEN -> appStrings.lockSwipeHint
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
@@ -1837,18 +1870,9 @@ fun rememberFingerprintAsset(customImagePath: String = ""): FingerprintAsset {
             if (customBmp != null) {
                 FingerprintAsset(bitmap = customBmp, isCustomPng = true)
             } else {
-                val fallback = try {
-                    val rootFile = java.io.File("/app/fingerprint.png")
-                    if (rootFile.exists()) {
-                        BitmapFactory.decodeFile(rootFile.absolutePath)?.asImageBitmap()
-                    } else {
-                        BitmapFactory.decodeResource(context.resources, R.drawable.ic_fingerprint_sensor)?.asImageBitmap()
-                    }
-                } catch (_: Throwable) {
-                    runCatching {
-                        BitmapFactory.decodeResource(context.resources, R.drawable.ic_fingerprint_sensor)?.asImageBitmap()
-                    }.getOrNull()
-                }
+                val fallback = runCatching {
+                    BitmapFactory.decodeResource(context.resources, R.drawable.ic_fingerprint_sensor)?.asImageBitmap()
+                }.getOrNull()
                 FingerprintAsset(bitmap = fallback, isCustomPng = false)
             }
         }
@@ -1933,30 +1957,22 @@ fun BiometricFingerprintVisual(
                 )
             } else {
                 val stylePressTint = when (style) {
-                    FingerprintAnimStyle.CYBER_BEAM -> Color(0xFF4BE8FF)
-                    FingerprintAnimStyle.OPTICAL_PULSE -> Color(0xFF00FFA3)
+                    FingerprintAnimStyle.CYBER_BEAM -> Color(0xFF66EEFF)
+                    FingerprintAnimStyle.OPTICAL_PULSE -> Color(0xFF42FFB8)
                     FingerprintAnimStyle.MINIMAL_HALO -> Color.White
-                    FingerprintAnimStyle.AURORA_WAVE -> accentColor
-                }
-                val baseTint = remember(stylePressTint) {
-                    ColorFilter.tint(Color(0.94f, 0.97f, 1f, 1f), BlendMode.Modulate)
+                    FingerprintAnimStyle.AURORA_WAVE -> Color(0xFF9CAEFF)
                 }
                 val isPressed by remember(pressProgressProvider, pressProgress) {
-                    derivedStateOf { (pressProgressProvider?.invoke() ?: pressProgress) > 0.02f }
+                    derivedStateOf { (pressProgressProvider?.invoke() ?: pressProgress) > 0.04f }
                 }
                 val fpFilter = if (isPressed) {
                     val pressVal = (pressProgressProvider?.invoke() ?: pressProgress).coerceIn(0f, 1f)
                     ColorFilter.tint(
-                        Color(
-                            red = lerp(0.94f, stylePressTint.red, pressVal),
-                            green = lerp(0.97f, stylePressTint.green, pressVal),
-                            blue = lerp(1f, stylePressTint.blue, pressVal),
-                            alpha = 1f
-                        ),
-                        BlendMode.Modulate
+                        stylePressTint.copy(alpha = (0.35f * pressVal).coerceIn(0f, 0.45f)),
+                        BlendMode.SrcAtop
                     )
                 } else {
-                    baseTint
+                    null
                 }
                 Image(
                     bitmap = fingerprintBitmap,
@@ -1964,7 +1980,7 @@ fun BiometricFingerprintVisual(
                     contentScale = ContentScale.Fit,
                     colorFilter = fpFilter,
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(60.dp)
                         .graphicsLayer {
                             val s = currentScale()
                             scaleX = s
@@ -2051,8 +2067,9 @@ private fun LockPasswordOverlay(
         }
     }
 
-    val timeLabel = remember(nowMillis) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
+    val appLocale = LocalAppLocale.current
+    val timeLabel = remember(nowMillis, appLocale) {
+        SimpleDateFormat("HH:mm", appLocale).format(Date(nowMillis))
     }
 
     Box(
@@ -2286,6 +2303,73 @@ private fun LockPasswordOverlay(
     }
 }
 
+private data class LockClockTimeData(
+    val hourText: String,
+    val minText: String,
+    val dateText: String,
+    val shortDayUpper: String,
+    val dotDateText: String,
+    val fullDayText: String,
+    val slashDateText: String,
+    val zoneLabel: String,
+    val analogHours: Int,
+    val analogMinutes: Int
+)
+
+private fun resolveLockClockTimeData(
+    nowMillis: Long,
+    zoneIdRaw: String,
+    is24Hour: Boolean,
+    datePattern: String,
+    locale: Locale = Locale.getDefault()
+): LockClockTimeData {
+    val hourPattern = if (is24Hour) "HH" else "hh"
+    val trimmedZone = zoneIdRaw.trim()
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val zoneId: ZoneId = if (trimmedZone.isNotEmpty()) {
+            try {
+                ZoneId.of(trimmedZone)
+            } catch (_: Throwable) {
+                ZoneId.systemDefault()
+            }
+        } else {
+            ZoneId.systemDefault()
+        }
+        val zdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zoneId)
+        val label = if (trimmedZone.isNotEmpty()) trimmedZone else zoneId.id
+        return LockClockTimeData(
+            hourText = zdt.format(DateTimeFormatter.ofPattern(hourPattern, locale)),
+            minText = zdt.format(DateTimeFormatter.ofPattern("mm", locale)),
+            dateText = zdt.format(DateTimeFormatter.ofPattern(datePattern, locale)),
+            shortDayUpper = zdt.format(DateTimeFormatter.ofPattern("EEE", locale)).uppercase(locale),
+            dotDateText = zdt.format(DateTimeFormatter.ofPattern("dd.MM", locale)),
+            fullDayText = zdt.format(DateTimeFormatter.ofPattern("EEEE", locale)),
+            slashDateText = zdt.format(DateTimeFormatter.ofPattern("M/d", locale)),
+            zoneLabel = label,
+            analogHours = zdt.hour % 12,
+            analogMinutes = zdt.minute
+        )
+    } else {
+        val tz: TimeZone = if (trimmedZone.isNotEmpty()) TimeZone.getTimeZone(trimmedZone) else TimeZone.getDefault()
+        fun fmt(pattern: String): String =
+            SimpleDateFormat(pattern, locale).apply { timeZone = tz }.format(Date(nowMillis))
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
+        return LockClockTimeData(
+            hourText = fmt(hourPattern),
+            minText = fmt("mm"),
+            dateText = fmt(datePattern),
+            shortDayUpper = fmt("EEE").uppercase(locale),
+            dotDateText = fmt("dd.MM"),
+            fullDayText = fmt("EEEE"),
+            slashDateText = fmt("M/d"),
+            zoneLabel = if (trimmedZone.isNotEmpty()) trimmedZone else tz.id,
+            analogHours = cal.get(Calendar.HOUR),
+            analogMinutes = cal.get(Calendar.MINUTE)
+        )
+    }
+}
+
 @Composable
 fun LockClockDisplay(
     config: CustomizationConfig,
@@ -2306,32 +2390,35 @@ fun LockClockDisplay(
     val baseColor = rawTint.copy(alpha = effectiveOpacity)
     val s = config.lockClockSizeScale * scaleMultiplier
     val wScale = config.lockClockWidthScale.coerceIn(0.55f, 1.65f)
-    val hScale = config.lockClockHeightScale.coerceIn(0.70f, 2.40f)
+    val hScale = config.lockClockHeightScale.coerceIn(0.70f, 2.50f)
     val customWeight = FontWeight(config.lockClockWeight.coerceIn(100, 900))
     val blurDp = config.lockClockBlurDp.coerceIn(0f, 20f)
 
-    val hourText = remember(nowMillis, is24Hour) {
-        SimpleDateFormat(if (is24Hour) "HH" else "hh", Locale.getDefault()).format(Date(nowMillis))
+    val appLocale = LocalAppLocale.current
+    val timeData = remember(
+        nowMillis,
+        config.lockClockTimeZoneId,
+        is24Hour,
+        config.lockDateFormat,
+        appLocale
+    ) {
+        resolveLockClockTimeData(
+            nowMillis = nowMillis,
+            zoneIdRaw = config.lockClockTimeZoneId,
+            is24Hour = is24Hour,
+            datePattern = config.lockDateFormat.pattern,
+            locale = appLocale
+        )
     }
-    val minText = remember(nowMillis) {
-        SimpleDateFormat("mm", Locale.getDefault()).format(Date(nowMillis))
-    }
+    val hourText = timeData.hourText
+    val minText = timeData.minText
     val fullTimeText = "$hourText:$minText"
-    val dateText = remember(nowMillis, config.lockDateFormat) {
-        SimpleDateFormat(config.lockDateFormat.pattern, Locale.getDefault()).format(Date(nowMillis))
-    }
-    val shortDayUpper = remember(nowMillis) {
-        SimpleDateFormat("EEE", Locale.getDefault()).format(Date(nowMillis)).uppercase()
-    }
-    val dotDateText = remember(nowMillis) {
-        SimpleDateFormat("dd.MM", Locale.getDefault()).format(Date(nowMillis))
-    }
-    val fullDayText = remember(nowMillis) {
-        SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(nowMillis))
-    }
-    val slashDateText = remember(nowMillis) {
-        SimpleDateFormat("M/d", Locale.getDefault()).format(Date(nowMillis))
-    }
+    val dateText = timeData.dateText
+    val shortDayUpper = timeData.shortDayUpper
+    val dotDateText = timeData.dotDateText
+    val fullDayText = timeData.fullDayText
+    val slashDateText = timeData.slashDateText
+    val showZoneLine = config.lockShowTimeZoneLabel || config.lockClockTimeZoneId.isNotBlank()
 
     val blurModifier = if (blurDp > 0.25f) {
         Modifier.blur(radius = (blurDp * scaleMultiplier).dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
@@ -2339,7 +2426,7 @@ fun LockClockDisplay(
         Modifier
     }
 
-    // Scales layout bounds + visual geometry proportionally so tall/wide clocks never overlap date or telemetry pills
+    // Scales layout bounds + visual geometry proportionally so tall/wide clocks (up to 2.5x) never overlap date or timezone labels
     val stretchLayoutModifier = Modifier
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -2483,7 +2570,7 @@ fun LockClockDisplay(
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (showDate && config.lockClockStyle == LockClockStyle.TALL_GLASS) {
+        if (showDate && (config.lockClockStyle == LockClockStyle.TALL_GLASS || config.lockClockStyle == LockClockStyle.IOS_LONG)) {
             Text(
                 text = dateText,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -2498,7 +2585,7 @@ fun LockClockDisplay(
                 ),
                 color = rawTint.copy(alpha = (effectiveOpacity + 0.14f).coerceIn(0.45f, 0.96f))
             )
-            Spacer(modifier = Modifier.height((4f * s).dp))
+            Spacer(modifier = Modifier.height((6f * s).dp))
         }
 
         Box(
@@ -2507,6 +2594,27 @@ fun LockClockDisplay(
         ) {
             when (config.lockClockStyle) {
                 LockClockStyle.LUNAR_MINIMAL -> Unit
+                LockClockStyle.IOS_LONG -> {
+                    val longStyle = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = fontFamily,
+                        fontSize = (96f * s).sp,
+                        lineHeight = (96f * s).sp,
+                        letterSpacing = (-2f * s).sp,
+                        fontWeight = customWeight,
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = if (isAmbient) 0.60f else 0.30f),
+                            offset = Offset(0f, 3f),
+                            blurRadius = 10f
+                        ),
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    )
+                    Text(
+                        text = fullTimeText,
+                        style = longStyle,
+                        color = baseColor,
+                        maxLines = 1
+                    )
+                }
                 LockClockStyle.STENCIL_POSTER -> {
                     val stencilStyle = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = fontFamily,
@@ -2654,11 +2762,8 @@ fun LockClockDisplay(
                     )
                 }
                 LockClockStyle.ANALOG_CLASSIC -> {
-                    val cal = remember(nowMillis) {
-                        Calendar.getInstance().apply { timeInMillis = nowMillis }
-                    }
-                    val hours = cal.get(Calendar.HOUR)
-                    val minutes = cal.get(Calendar.MINUTE)
+                    val hours = timeData.analogHours
+                    val minutes = timeData.analogMinutes
                     val dialSize = (128f * s).dp
                     Canvas(modifier = Modifier.size(dialSize)) {
                         val radius = size.minDimension / 2f
@@ -2732,7 +2837,26 @@ fun LockClockDisplay(
             }
         }
 
-        if (showDate && config.lockClockStyle != LockClockStyle.TALL_GLASS) {
+        if (showZoneLine) {
+            Spacer(modifier = Modifier.height((8f * s).dp))
+            Text(
+                text = timeData.zoneLabel,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = fontFamily,
+                    fontSize = (13.5f * s).sp,
+                    letterSpacing = 1.2.sp,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.35f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 4f
+                    )
+                ),
+                color = rawTint.copy(alpha = (effectiveOpacity * 0.68f).coerceIn(0.32f, 0.85f)),
+                modifier = Modifier.testTag("lock_clock_timezone_label")
+            )
+        }
+
+        if (showDate && config.lockClockStyle != LockClockStyle.TALL_GLASS && config.lockClockStyle != LockClockStyle.IOS_LONG) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = dateText,
@@ -2861,8 +2985,9 @@ private fun LockWeatherActivityWidgetChip(
                     modifier = Modifier.size(11.dp)
                 )
             }
+            val appStrings = LocalAppStrings.current
             Text(
-                text = "Clear · $batteryPct%",
+                text = "${appStrings.clearWeatherLabel} · $batteryPct%",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.92f)
             )
@@ -2945,11 +3070,11 @@ private fun readBatteryCharging(context: Context): Boolean {
     }
 }
 
-private fun readNextAlarmLabel(context: Context): String? {
+private fun readNextAlarmLabel(context: Context, locale: Locale = Locale.getDefault()): String? {
     return try {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return null
         val next = am.nextAlarmClock ?: return null
-        SimpleDateFormat("EEE h:mm a", Locale.getDefault()).format(Date(next.triggerTime))
+        SimpleDateFormat("EEE h:mm a", locale).format(Date(next.triggerTime))
     } catch (_: Throwable) {
         null
     }

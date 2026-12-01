@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.customization.AodClockStyle
 import com.example.ui.customization.AodWallpaperShape
 import com.example.ui.customization.AppFontOption
+import com.example.ui.customization.AppLanguage
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
 import com.example.ui.customization.DrawerStyle
@@ -142,6 +143,7 @@ class LauncherPreferences(context: Context) {
         val CUST_FONT_SCALE = floatPreferencesKey("cust_font_scale")
         val CUST_FONT_WEIGHT_BIAS = intPreferencesKey("cust_font_weight_bias")
         val CUST_GRAMMATICAL_GENDER = stringPreferencesKey("cust_grammatical_gender")
+        val CUST_APP_LANGUAGE = stringPreferencesKey("cust_app_language")
         val CUST_ICON_SHAPE = stringPreferencesKey("cust_icon_shape")
         val CUST_ICON_CORNER_PERCENT = floatPreferencesKey("cust_icon_corner_percent")
         val CUST_ICON_PACK_PKG = stringPreferencesKey("cust_icon_pack_pkg")
@@ -178,6 +180,8 @@ class LauncherPreferences(context: Context) {
         val CUST_LOCK_CLOCK_WEIGHT = intPreferencesKey("cust_lock_clock_weight")
         val CUST_LOCK_CLOCK_OPACITY = floatPreferencesKey("cust_lock_clock_opacity")
         val CUST_LOCK_CLOCK_BLUR = floatPreferencesKey("cust_lock_clock_blur")
+        val CUST_LOCK_CLOCK_TZ = stringPreferencesKey("cust_lock_clock_tz")
+        val CUST_LOCK_SHOW_TZ_LABEL = booleanPreferencesKey("cust_lock_show_tz_label")
         val CUST_LOCK_USE_SYS_WALLPAPER = booleanPreferencesKey("cust_lock_use_sys_wallpaper")
         val CUST_LOCK_DATE_FORMAT = stringPreferencesKey("cust_lock_date_format")
         val CUST_LOCK_DEPTH = booleanPreferencesKey("cust_lock_depth")
@@ -220,6 +224,7 @@ class LauncherPreferences(context: Context) {
         val CUST_SUPER_WALLPAPER_MOOD = stringPreferencesKey("cust_super_wallpaper_mood")
         val CUST_SUPER_WALLPAPER_NO_BLUR = booleanPreferencesKey("cust_super_wallpaper_no_blur")
         val CUST_MOON_QUALITY_MODE = stringPreferencesKey("cust_moon_quality_mode")
+        val CUST_TRANSPARENT_SYS_WALLPAPER = booleanPreferencesKey("cust_transparent_sys_wallpaper")
         val CUST_HOME_UNLOCK_ANIM = stringPreferencesKey("cust_home_unlock_anim")
         val CUST_HOME_UNLOCK_BLUR = booleanPreferencesKey("cust_home_unlock_blur")
         val CUST_TRANSITION_SPEED_SCALE = floatPreferencesKey("cust_transition_speed_scale")
@@ -320,6 +325,7 @@ class LauncherPreferences(context: Context) {
             fontScale = (prefs[Keys.CUST_FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.25f),
             fontWeightBias = (prefs[Keys.CUST_FONT_WEIGHT_BIAS] ?: 0).coerceIn(0, 2),
             grammaticalGender = GrammaticalGenderPref.fromName(prefs[Keys.CUST_GRAMMATICAL_GENDER]),
+            appLanguage = AppLanguage.fromName(prefs[Keys.CUST_APP_LANGUAGE]),
             iconShapeMask = IconShapeMask.fromName(prefs[Keys.CUST_ICON_SHAPE]),
             iconCornerRadiusPercent = (prefs[Keys.CUST_ICON_CORNER_PERCENT] ?: 24f).coerceIn(0f, 50f),
             selectedIconPackPackage = prefs[Keys.CUST_ICON_PACK_PKG].orEmpty(),
@@ -356,10 +362,12 @@ class LauncherPreferences(context: Context) {
             lockClockColorHex = prefs[Keys.CUST_LOCK_CLOCK_COLOR] ?: 0xFFFFFFFFL,
             lockClockSizeScale = (prefs[Keys.CUST_LOCK_CLOCK_SCALE] ?: 1.0f).coerceIn(0.65f, 1.60f),
             lockClockWidthScale = if (shouldMigrateLunarClock) 1.0f else (prefs[Keys.CUST_LOCK_CLOCK_WIDTH] ?: 1.0f).coerceIn(0.55f, 1.65f),
-            lockClockHeightScale = if (shouldMigrateLunarClock) 1.0f else (prefs[Keys.CUST_LOCK_CLOCK_HEIGHT] ?: 1.0f).coerceIn(0.70f, 2.40f),
+            lockClockHeightScale = if (shouldMigrateLunarClock) 1.0f else (prefs[Keys.CUST_LOCK_CLOCK_HEIGHT] ?: 1.0f).coerceIn(0.70f, 2.50f),
             lockClockWeight = if (shouldMigrateLunarClock) 200 else (prefs[Keys.CUST_LOCK_CLOCK_WEIGHT] ?: 200).coerceIn(100, 900),
             lockClockOpacity = if (shouldMigrateLunarClock) 0.92f else (prefs[Keys.CUST_LOCK_CLOCK_OPACITY] ?: 0.92f).coerceIn(0.15f, 1.0f),
             lockClockBlurDp = (prefs[Keys.CUST_LOCK_CLOCK_BLUR] ?: 0f).coerceIn(0f, 20f),
+            lockClockTimeZoneId = prefs[Keys.CUST_LOCK_CLOCK_TZ].orEmpty(),
+            lockShowTimeZoneLabel = prefs[Keys.CUST_LOCK_SHOW_TZ_LABEL] ?: false,
             lockUseSystemWallpaper = prefs[Keys.CUST_LOCK_USE_SYS_WALLPAPER] ?: true,
             lockDateFormat = LockDateFormat.fromName(prefs[Keys.CUST_LOCK_DATE_FORMAT]),
             lockWallpaperDepth = prefs[Keys.CUST_LOCK_DEPTH] ?: true,
@@ -383,7 +391,7 @@ class LauncherPreferences(context: Context) {
             aodWallpaperShrink = prefs[Keys.CUST_AOD_WALLPAPER_SHRINK] ?: true,
             aodWallpaperShape = AodWallpaperShape.fromName(prefs[Keys.CUST_AOD_WALLPAPER_SHAPE]),
             aodShiftBurnIn = prefs[Keys.CUST_AOD_SHIFT] ?: true,
-            aodMonogramText = prefs[Keys.CUST_AOD_MONOGRAM] ?: "FOLIO",
+            aodMonogramText = prefs[Keys.CUST_AOD_MONOGRAM] ?: "CRYSTAL",
             fingerprintAnimStyle = FingerprintAnimStyle.fromName(prefs[Keys.CUST_FINGERPRINT_ANIM_STYLE]),
             fingerprintCustomImagePath = prefs[Keys.CUST_FP_CUSTOM_IMAGE_PATH].orEmpty(),
             fingerprintCustomText = prefs[Keys.CUST_FP_CUSTOM_TEXT].orEmpty().take(28),
@@ -402,6 +410,7 @@ class LauncherPreferences(context: Context) {
             superWallpaperTimeMood = SuperWallpaperTimeMood.fromName(prefs[Keys.CUST_SUPER_WALLPAPER_MOOD]),
             superWallpaperNoBlur = prefs[Keys.CUST_SUPER_WALLPAPER_NO_BLUR] ?: true,
             moonQualityMode = MoonQualityMode.fromName(prefs[Keys.CUST_MOON_QUALITY_MODE]),
+            transparentSystemWallpaper = prefs[Keys.CUST_TRANSPARENT_SYS_WALLPAPER] ?: false,
             homeUnlockAnimation = HomeUnlockAnimationStyle.fromName(prefs[Keys.CUST_HOME_UNLOCK_ANIM]),
             homeUnlockMotionBlur = prefs[Keys.CUST_HOME_UNLOCK_BLUR] ?: true,
             transitionSpeedScale = (prefs[Keys.CUST_TRANSITION_SPEED_SCALE] ?: 1.0f).coerceIn(0.25f, 2.50f),
@@ -553,6 +562,7 @@ class LauncherPreferences(context: Context) {
             it[Keys.CUST_FONT_SCALE] = config.fontScale.coerceIn(0.85f, 1.25f)
             it[Keys.CUST_FONT_WEIGHT_BIAS] = config.fontWeightBias.coerceIn(0, 2)
             it[Keys.CUST_GRAMMATICAL_GENDER] = config.grammaticalGender.name
+            it[Keys.CUST_APP_LANGUAGE] = config.appLanguage.name
             it[Keys.CUST_ICON_SHAPE] = config.iconShapeMask.name
             it[Keys.CUST_ICON_CORNER_PERCENT] = config.iconCornerRadiusPercent.coerceIn(0f, 50f)
             it[Keys.CUST_ICON_PACK_PKG] = config.selectedIconPackPackage
@@ -585,10 +595,12 @@ class LauncherPreferences(context: Context) {
             it[Keys.CUST_LOCK_CLOCK_COLOR] = config.lockClockColorHex
             it[Keys.CUST_LOCK_CLOCK_SCALE] = config.lockClockSizeScale.coerceIn(0.65f, 1.60f)
             it[Keys.CUST_LOCK_CLOCK_WIDTH] = config.lockClockWidthScale.coerceIn(0.55f, 1.65f)
-            it[Keys.CUST_LOCK_CLOCK_HEIGHT] = config.lockClockHeightScale.coerceIn(0.70f, 2.40f)
+            it[Keys.CUST_LOCK_CLOCK_HEIGHT] = config.lockClockHeightScale.coerceIn(0.70f, 2.50f)
             it[Keys.CUST_LOCK_CLOCK_WEIGHT] = config.lockClockWeight.coerceIn(100, 900)
             it[Keys.CUST_LOCK_CLOCK_OPACITY] = config.lockClockOpacity.coerceIn(0.15f, 1.0f)
             it[Keys.CUST_LOCK_CLOCK_BLUR] = config.lockClockBlurDp.coerceIn(0f, 20f)
+            it[Keys.CUST_LOCK_CLOCK_TZ] = config.lockClockTimeZoneId.take(48)
+            it[Keys.CUST_LOCK_SHOW_TZ_LABEL] = config.lockShowTimeZoneLabel
             it[Keys.CUST_LOCK_USE_SYS_WALLPAPER] = config.lockUseSystemWallpaper
             it[Keys.CUST_LOCK_DATE_FORMAT] = config.lockDateFormat.name
             it[Keys.CUST_LOCK_DEPTH] = config.lockWallpaperDepth
@@ -631,6 +643,7 @@ class LauncherPreferences(context: Context) {
             it[Keys.CUST_SUPER_WALLPAPER_MOOD] = config.superWallpaperTimeMood.name
             it[Keys.CUST_SUPER_WALLPAPER_NO_BLUR] = config.superWallpaperNoBlur
             it[Keys.CUST_MOON_QUALITY_MODE] = config.moonQualityMode.name
+            it[Keys.CUST_TRANSPARENT_SYS_WALLPAPER] = config.transparentSystemWallpaper
             it[Keys.CUST_HOME_UNLOCK_ANIM] = config.homeUnlockAnimation.name
             it[Keys.CUST_HOME_UNLOCK_BLUR] = config.homeUnlockMotionBlur
             it[Keys.CUST_TRANSITION_SPEED_SCALE] = config.transitionSpeedScale.coerceIn(0.25f, 2.50f)

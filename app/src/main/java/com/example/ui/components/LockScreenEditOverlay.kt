@@ -113,15 +113,18 @@ import com.example.ui.customization.LockCardProfile
 import com.example.ui.customization.LockClockStyle
 import com.example.ui.customization.LockCornerShortcut
 import com.example.ui.customization.LockDateFormat
+import com.example.ui.customization.LockTimeZonePresets
 import com.example.ui.customization.MoonQualityMode
+import com.example.ui.customization.SuperWallpaperCategory
 import com.example.ui.customization.SuperWallpaperPreset
 import com.example.ui.customization.SuperWallpaperTimeMood
+import com.example.ui.i18n.LocalAppLocale
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.fontFamilyFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class LockEditorPanel {
@@ -168,6 +171,8 @@ fun LockScreenEditOverlay(
     val context = LocalContext.current
     val hostView = LocalView.current
     val scope = rememberCoroutineScope()
+    val appLocale = LocalAppLocale.current
+    val appStrings = LocalAppStrings.current
     val initialSnapshot = remember { config }
     var draft by remember { mutableStateOf(config) }
     var activePanel by remember { mutableStateOf(LockEditorPanel.NONE) }
@@ -215,8 +220,8 @@ fun LockScreenEditOverlay(
         }
     }
 
-    val activeDateLabel = remember(nowMillis, draft.lockDateFormat) {
-        SimpleDateFormat(draft.lockDateFormat.pattern, Locale.getDefault()).format(Date(nowMillis))
+    val activeDateLabel = remember(nowMillis, draft.lockDateFormat, appLocale) {
+        SimpleDateFormat(draft.lockDateFormat.pattern, appLocale).format(Date(nowMillis))
     }
 
     val focusBorderColor = Color(0xFF8CD3FF)
@@ -270,7 +275,7 @@ fun LockScreenEditOverlay(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = appStrings.cancelButton,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
@@ -292,7 +297,7 @@ fun LockScreenEditOverlay(
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Set Lock",
+                            text = appStrings.setLockButton,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -416,7 +421,7 @@ fun LockScreenEditOverlay(
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     w = (w + dragAmount.x / 220f).coerceIn(0.55f, 1.65f)
-                                    h = (h + dragAmount.y / 170f).coerceIn(0.70f, 2.40f)
+                                    h = (h + dragAmount.y / 170f).coerceIn(0.70f, 2.50f)
                                     s = (s + (dragAmount.x + dragAmount.y) / 480f).coerceIn(0.72f, 1.45f)
                                     applyDraft(
                                         latestDraft.copy(
@@ -477,13 +482,27 @@ fun LockScreenEditOverlay(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        draft.superWallpaper == SuperWallpaperPreset.SNOW_MOUNTAIN -> {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_mountain_lock),
-                                contentDescription = "Change Lock Wallpaper",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        draft.superWallpaper != SuperWallpaperPreset.NONE -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color(draft.superWallpaper.swatchColorHex),
+                                                Color(0xFF0A1120)
+                                            )
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Public,
+                                    contentDescription = "Change Lock Wallpaper",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                         else -> {
                             Box(
@@ -501,7 +520,7 @@ fun LockScreenEditOverlay(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (draft.superWallpaper.isProceduralPlanet) Icons.Outlined.Public else Icons.Outlined.Image,
+                                    imageVector = Icons.Outlined.Image,
                                     contentDescription = "Change Lock Wallpaper",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
@@ -684,7 +703,7 @@ fun LockScreenEditOverlay(
                 )
 
                 Text(
-                    text = "Tap any item to customize",
+                    text = appStrings.tapAnyItemHint,
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.80f),
                     modifier = Modifier
@@ -850,15 +869,17 @@ private fun LockEditorBottomPickerSheet(
     onPickCustomPhoto: () -> Unit,
     onClose: () -> Unit
 ) {
+    val appLocale = LocalAppLocale.current
+    val appStrings = LocalAppStrings.current
     val title = when (panel) {
         LockEditorPanel.NONE -> ""
-        LockEditorPanel.DATE -> "Date Format"
-        LockEditorPanel.CLOCK -> "Font & Color"
-        LockEditorPanel.WALLPAPER -> "Lock Wallpaper"
-        LockEditorPanel.WIDGETS -> "Widgets & Focus"
-        LockEditorPanel.SHORTCUT_LEFT -> "Left Shortcut"
-        LockEditorPanel.SHORTCUT_RIGHT -> "Right Shortcut"
-        LockEditorPanel.MORE -> "AOD, Presets & Speed"
+        LockEditorPanel.DATE -> appStrings.panelDateFormat
+        LockEditorPanel.CLOCK -> appStrings.panelFontColor
+        LockEditorPanel.WALLPAPER -> appStrings.panelLockWallpaper
+        LockEditorPanel.WIDGETS -> appStrings.panelWidgetsFocus
+        LockEditorPanel.SHORTCUT_LEFT -> appStrings.panelLeftShortcut
+        LockEditorPanel.SHORTCUT_RIGHT -> appStrings.panelRightShortcut
+        LockEditorPanel.MORE -> appStrings.panelMore
     }
 
     Surface(
@@ -921,8 +942,8 @@ private fun LockEditorBottomPickerSheet(
                     LockEditorPanel.DATE -> {
                         LockDateFormat.entries.forEach { fmt ->
                             val selected = config.lockDateFormat == fmt
-                            val sample = remember(nowMillis, fmt) {
-                                SimpleDateFormat(fmt.pattern, Locale.getDefault()).format(Date(nowMillis))
+                            val sample = remember(nowMillis, fmt, appLocale) {
+                                SimpleDateFormat(fmt.pattern, appLocale).format(Date(nowMillis))
                             }
                             Surface(
                                 onClick = { onUpdateConfig(config.copy(lockDateFormat = fmt)) },
@@ -955,7 +976,7 @@ private fun LockEditorBottomPickerSheet(
 
                     LockEditorPanel.CLOCK -> {
                         // Color Swatch Circles
-                        Text("Clock Color", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        Text(appStrings.clockColorLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -981,7 +1002,7 @@ private fun LockEditorBottomPickerSheet(
                         }
 
                         // Fonts
-                        Text("Font", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        Text(appStrings.clockFontLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -998,7 +1019,7 @@ private fun LockEditorBottomPickerSheet(
                         }
 
                         // Clock Style
-                        Text("Clock Layout", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        Text(appStrings.clockLayoutLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1009,13 +1030,90 @@ private fun LockEditorBottomPickerSheet(
                                 DarkEditorChip(
                                     label = style.displayName,
                                     selected = config.lockClockStyle == style,
-                                    onClick = { onUpdateConfig(config.copy(lockClockStyle = style)) }
+                                    onClick = {
+                                        val updated = when {
+                                            style == LockClockStyle.IOS_LONG && config.lockClockStyle != LockClockStyle.IOS_LONG -> config.copy(
+                                                lockClockStyle = style,
+                                                lockClockFont = AppFontOption.CONDENSED_TALL,
+                                                lockClockWidthScale = 0.94f,
+                                                lockClockHeightScale = 1.50f,
+                                                lockClockWeight = 700,
+                                                lockClockOpacity = 0.96f,
+                                                lockShowTimeZoneLabel = true
+                                            )
+                                            style == LockClockStyle.TALL_GLASS && config.lockClockStyle != LockClockStyle.TALL_GLASS -> config.copy(
+                                                lockClockStyle = style,
+                                                lockClockWidthScale = 0.94f,
+                                                lockClockHeightScale = 1.55f,
+                                                lockClockWeight = 300,
+                                                lockClockOpacity = 0.80f
+                                            )
+                                            else -> config.copy(lockClockStyle = style)
+                                        }
+                                        onUpdateConfig(updated)
+                                    }
                                 )
                             }
                         }
 
+                        // Vertical Height Stretch (1.0x -> 2.5x iOS Long Clock SeekBar)
+                        Text(
+                            "${appStrings.heightStretchLabel}: ${String.format("%.2fx", config.lockClockHeightScale)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                        Slider(
+                            value = config.lockClockHeightScale.coerceIn(0.70f, 2.50f),
+                            onValueChange = { onUpdateConfig(config.copy(lockClockHeightScale = it)) },
+                            valueRange = 0.70f..2.50f,
+                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFF4CA8FF)),
+                            modifier = Modifier.testTag("lock_edit_height_stretch_slider")
+                        )
+
+                        // Timezone Offset & Label
+                        Text(appStrings.timeZoneLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LockTimeZonePresets.options.forEach { (zoneId, label) ->
+                                DarkEditorChip(
+                                    label = label,
+                                    selected = config.lockClockTimeZoneId == zoneId,
+                                    onClick = {
+                                        onUpdateConfig(
+                                            config.copy(
+                                                lockClockTimeZoneId = zoneId,
+                                                lockShowTimeZoneLabel = if (zoneId.isNotEmpty()) true else config.lockShowTimeZoneLabel
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(appStrings.showTimeZoneLabelSwitch, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                            Switch(
+                                checked = config.lockShowTimeZoneLabel || config.lockClockTimeZoneId.isNotBlank(),
+                                onCheckedChange = { enabled ->
+                                    onUpdateConfig(
+                                        config.copy(
+                                            lockShowTimeZoneLabel = enabled,
+                                            lockClockTimeZoneId = if (!enabled) "" else config.lockClockTimeZoneId
+                                        )
+                                    )
+                                }
+                            )
+                        }
+
                         // Thickness & Opacity
-                        Text("Weight: ${config.lockClockWeight}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f))
+                        Text("${appStrings.weightLabel}: ${config.lockClockWeight}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f))
                         Slider(
                             value = config.lockClockWeight.toFloat(),
                             onValueChange = { w ->
@@ -1026,7 +1124,7 @@ private fun LockEditorBottomPickerSheet(
                             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFF4CA8FF))
                         )
 
-                        Text("Glass Opacity: ${(config.lockClockOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f))
+                        Text("${appStrings.glassOpacityLabel}: ${(config.lockClockOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f))
                         Slider(
                             value = config.lockClockOpacity,
                             onValueChange = { onUpdateConfig(config.copy(lockClockOpacity = it)) },
@@ -1045,17 +1143,47 @@ private fun LockEditorBottomPickerSheet(
                             Text("Choose Photo from Gallery")
                         }
 
-                        Text("Super Wallpaper & Backdrop", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        var wallCategory by remember { mutableStateOf<SuperWallpaperCategory?>(null) }
+                        Text("Super Wallpapers (18 Live 3D Scenes)", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            SuperWallpaperPreset.entries.forEach { preset ->
+                            DarkEditorChip(
+                                label = "All",
+                                selected = wallCategory == null,
+                                onClick = { wallCategory = null }
+                            )
+                            listOf(
+                                SuperWallpaperCategory.MOUNTAIN_NATURE to "Mountains",
+                                SuperWallpaperCategory.COSMOS_PLANETS to "Space",
+                                SuperWallpaperCategory.GEOMETRY_CYBER to "Crystal"
+                            ).forEach { (cat, shortLabel) ->
+                                DarkEditorChip(
+                                    label = shortLabel,
+                                    selected = wallCategory == cat,
+                                    onClick = { wallCategory = cat }
+                                )
+                            }
+                        }
+                        val filteredWallPresets = remember(wallCategory) {
+                            if (wallCategory == null) SuperWallpaperPreset.entries
+                            else listOf(SuperWallpaperPreset.NONE) +
+                                SuperWallpaperPreset.entries.filter { it.category == wallCategory }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            filteredWallPresets.forEach { preset ->
                                 DarkEditorChip(
                                     label = preset.displayName,
                                     selected = config.lockCustomPhotoUri.isBlank() && config.superWallpaper == preset,
+                                    swatchColor = Color(preset.swatchColorHex),
                                     onClick = {
                                         onUpdateConfig(
                                             config.copy(
@@ -1098,10 +1226,8 @@ private fun LockEditorBottomPickerSheet(
                                     )
                                 }
                             }
-                        }
 
-                        if (config.superWallpaper.isProceduralPlanet && config.lockCustomPhotoUri.isBlank()) {
-                            Text("3D Planet Detail", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                            Text("3D Render Detail", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1351,11 +1477,22 @@ private fun LockEditorBottomPickerSheet(
 private fun DarkEditorChip(
     label: String,
     selected: Boolean,
+    swatchColor: Color? = null,
     onClick: () -> Unit
 ) {
     FilterChip(
         selected = selected,
         onClick = onClick,
+        leadingIcon = if (swatchColor != null) {
+            {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                )
+            }
+        } else null,
         label = { Text(label, maxLines = 1) },
         colors = FilterChipDefaults.filterChipColors(
             containerColor = Color.White.copy(alpha = 0.08f),

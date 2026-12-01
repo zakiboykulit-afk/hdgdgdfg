@@ -1,6 +1,11 @@
 package com.example.ui.theme
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
+import android.os.LocaleList
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -9,12 +14,22 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.example.ui.customization.AppFontOption
+import com.example.ui.customization.AppLanguage
 import com.example.ui.customization.ThemeAccentPalette
 import com.example.ui.customization.ThemeMode
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.LocalAppLocale
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.SYSTEM_DEFAULT_LOCALE
+import com.example.ui.i18n.appStringsFor
+import java.util.Locale
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
@@ -226,6 +241,13 @@ private fun customDarkPalette(accent: ThemeAccentPalette): ColorScheme = when (a
     else -> DarkColorScheme
 }
 
+private class LocalizedResourcesContext(
+    base: Context,
+    private val resContext: Context
+) : ContextWrapper(base) {
+    override fun getResources(): Resources = resContext.resources
+}
+
 @Composable
 fun FolioHomeTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -233,8 +255,39 @@ fun FolioHomeTheme(
     fontOption: AppFontOption = AppFontOption.GOOGLE_SANS,
     fontScale: Float = 1.0f,
     fontWeightBias: Int = 0,
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
     content: @Composable () -> Unit
 ) {
+    val baseContext = LocalContext.current
+    val baseConfiguration = LocalConfiguration.current
+    val resolvedLocale = remember(appLanguage) {
+        appLanguage.toLocale(SYSTEM_DEFAULT_LOCALE)
+    }
+
+    SideEffect {
+        if (Locale.getDefault() != resolvedLocale) {
+            Locale.setDefault(resolvedLocale)
+        }
+    }
+
+    val localizedConfiguration = remember(baseConfiguration, resolvedLocale) {
+        Configuration(baseConfiguration).apply {
+            setLocale(resolvedLocale)
+            setLocales(LocaleList(resolvedLocale))
+        }
+    }
+    val localizedContext = remember(baseContext, localizedConfiguration, appLanguage) {
+        if (appLanguage == AppLanguage.SYSTEM) {
+            baseContext
+        } else {
+            val resCtx = baseContext.createConfigurationContext(localizedConfiguration)
+            LocalizedResourcesContext(baseContext, resCtx)
+        }
+    }
+    val appStrings = remember(appLanguage) {
+        appStringsFor(appLanguage, SYSTEM_DEFAULT_LOCALE)
+    }
+
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
@@ -244,8 +297,7 @@ fun FolioHomeTheme(
 
     val colorScheme = when {
         accentPalette == ThemeAccentPalette.DYNAMIC_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) dynamicDarkColorScheme(baseContext) else dynamicLightColorScheme(baseContext)
         }
         darkTheme -> customDarkPalette(accentPalette)
         else -> customLightPalette(accentPalette)
@@ -255,9 +307,17 @@ fun FolioHomeTheme(
         buildTypography(fontOption = fontOption, fontScale = fontScale, weightBias = fontWeightBias)
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalConfiguration provides localizedConfiguration,
+        LocalAppLanguage provides appLanguage,
+        LocalAppLocale provides resolvedLocale,
+        LocalAppStrings provides appStrings
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content
+        )
+    }
 }
