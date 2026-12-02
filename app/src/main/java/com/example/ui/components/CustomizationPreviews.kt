@@ -88,6 +88,7 @@ import com.example.data.system.IconPackShapeResult
 import com.example.ui.customization.AodWallpaperShape
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
+import com.example.ui.customization.FingerprintIconPreset
 import com.example.ui.customization.FolderCoverStyle
 import com.example.ui.customization.HomePageTransition
 import com.example.ui.customization.HomeUnlockAnimationStyle
@@ -293,7 +294,18 @@ fun SuitesDualPreviewCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape((config.dockCornerDp * 0.45f).dp))
-                                        .background(Color.Black.copy(alpha = config.dockOpacity.coerceIn(0.12f, 0.85f)))
+                                        .background(
+                                            if (config.dockStyle == DockStyle.FROSTED_PILL) {
+                                                Color(0xFFF6FAFF).copy(alpha = 0.24f)
+                                            } else {
+                                                Color.Black.copy(alpha = config.dockOpacity.coerceIn(0.12f, 0.85f))
+                                            }
+                                        )
+                                        .border(
+                                            width = 0.5.dp,
+                                            color = Color.White.copy(alpha = 0.35f),
+                                            shape = RoundedCornerShape((config.dockCornerDp * 0.45f).dp)
+                                        )
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -1289,6 +1301,7 @@ fun FingerprintStylePreviewCard(config: CustomizationConfig) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                val density = LocalDensity.current
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1308,12 +1321,27 @@ fun FingerprintStylePreviewCard(config: CustomizationConfig) {
                             }
                         }
                 ) {
+                    val activePress = if (isHolding || pressAnim.value > 0.05f) pressAnim.value else demoPulse
+                    FingerprintRippleEffectOverlay(
+                        style = config.fingerprintAnimStyle,
+                        customGlyph = config.fingerprintCustomGlyph,
+                        accentColor = Color(config.aodAccentColorHex),
+                        center = with(density) { Offset(38.dp.toPx(), 38.dp.toPx()) },
+                        pressProgressProvider = { activePress },
+                        waveRadiusProvider = { with(density) { 46.dp.toPx() * (0.25f + activePress * 0.85f) } },
+                        waveAmpProvider = { activePress },
+                        scanPhaseProvider = { scanPhase },
+                        modifier = Modifier.fillMaxSize()
+                    )
                     BiometricFingerprintVisual(
                         style = config.fingerprintAnimStyle,
                         fingerprintBitmap = fpBmp,
+                        originalBitmap = fpAsset.originalBitmap,
+                        iconPreset = config.fingerprintIconPreset,
+                        customGlyph = config.fingerprintCustomGlyph,
                         isCustomPng = fpAsset.isCustomPng,
                         customText = config.fingerprintCustomText,
-                        pressProgress = if (isHolding || pressAnim.value > 0.05f) pressAnim.value else demoPulse,
+                        pressProgress = activePress,
                         scanPhase = scanPhase,
                         wakeProgress = 1f,
                         isAmbient = false,
@@ -1332,13 +1360,17 @@ fun FingerprintStylePreviewCard(config: CustomizationConfig) {
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (fpAsset.isCustomPng) "Custom Fingerprint PNG" else config.fingerprintAnimStyle.displayName,
+                    text = if (config.fingerprintIconPreset == FingerprintIconPreset.CUSTOM_PNG && fpAsset.isCustomPng) {
+                        "Custom PNG · ${config.fingerprintAnimStyle.displayName}"
+                    } else {
+                        "${config.fingerprintIconPreset.displayName} · ${config.fingerprintAnimStyle.displayName}"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Hold pad to test scan. Halo rings removed; supports custom PNG import & label text.",
+                    text = "Hold pad to test ${config.fingerprintAnimStyle.displayName}, custom icon presets, Chinese glyph or PNG.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.72f)
                 )

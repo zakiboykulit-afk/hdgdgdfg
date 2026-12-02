@@ -100,6 +100,7 @@ import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
 import com.example.ui.customization.DrawerStyle
 import com.example.ui.customization.FingerprintAnimStyle
+import com.example.ui.customization.FingerprintIconPreset
 import com.example.ui.customization.FolderCoverStyle
 import com.example.ui.customization.FolderOpenStyle
 import com.example.ui.customization.GrammaticalGenderPref
@@ -213,7 +214,12 @@ fun CustomizationStudioSheet(
                 }
             }.getOrNull()
             if (!savedPath.isNullOrBlank()) {
-                onUpdateConfig(config.copy(fingerprintCustomImagePath = savedPath))
+                onUpdateConfig(
+                    config.copy(
+                        fingerprintCustomImagePath = savedPath,
+                        fingerprintIconPreset = FingerprintIconPreset.CUSTOM_PNG
+                    )
+                )
                 Toast.makeText(context, "Custom fingerprint PNG imported", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, "Could not decode selected PNG", Toast.LENGTH_SHORT).show()
@@ -388,7 +394,12 @@ fun CustomizationStudioSheet(
                                 context.filesDir.listFiles { _, name -> name.startsWith("custom_fingerprint_") }
                                     ?.forEach { it.delete() }
                             }
-                            onUpdateConfig(config.copy(fingerprintCustomImagePath = ""))
+                            onUpdateConfig(
+                                config.copy(
+                                    fingerprintCustomImagePath = "",
+                                    fingerprintIconPreset = FingerprintIconPreset.ORIGINAL
+                                )
+                            )
                         },
                         onLaunchLockPreview = { aod, screenOff ->
                             onDismiss()
@@ -1464,9 +1475,9 @@ private fun LockAndAodTabContent(
                         val updated = when {
                             style == LockClockStyle.IOS_LONG && config.lockClockStyle != LockClockStyle.IOS_LONG -> config.copy(
                                 lockClockStyle = style,
-                                lockClockFont = AppFontOption.CONDENSED_TALL,
-                                lockClockWidthScale = 0.94f,
-                                lockClockHeightScale = 1.50f,
+                                lockClockFont = AppFontOption.ANTONIO,
+                                lockClockWidthScale = 1.0f,
+                                lockClockHeightScale = 1.0f,
                                 lockClockWeight = 700,
                                 lockClockOpacity = 0.96f,
                                 lockShowTimeZoneLabel = true
@@ -1588,7 +1599,7 @@ private fun LockAndAodTabContent(
         )
 
         StudioSliderRow(
-            label = "Clock Frosted Blur",
+            label = "Clock Text Blur",
             valueText = "${config.lockClockBlurDp.roundToInt()} dp",
             value = config.lockClockBlurDp,
             valueRange = 0f..20f,
@@ -1726,6 +1737,26 @@ private fun LockAndAodTabContent(
                 )
             }
         }
+
+        StudioSliderRow(
+            label = "Left Button Size",
+            valueText = "${config.lockLeftShortcutSizeDp.roundToInt()} dp",
+            value = config.lockLeftShortcutSizeDp.coerceIn(36f, 76f),
+            valueRange = 36f..76f,
+            onValueChange = {
+                onUpdateConfig(config.copy(lockLeftShortcutSizeDp = it.roundToInt().toFloat()))
+            }
+        )
+
+        StudioSliderRow(
+            label = "Right Button Size",
+            valueText = "${config.lockRightShortcutSizeDp.roundToInt()} dp",
+            value = config.lockRightShortcutSizeDp.coerceIn(36f, 76f),
+            valueRange = 36f..76f,
+            onValueChange = {
+                onUpdateConfig(config.copy(lockRightShortcutSizeDp = it.roundToInt().toFloat()))
+            }
+        )
     }
 
     StudioCard(title = "Real Hardware AOD, Power Button & Security") {
@@ -1865,8 +1896,27 @@ private fun LockAndAodTabContent(
         }
     }
 
-    StudioCard(title = "Fingerprint Icon PNG, Text & Animation") {
+    StudioCard(title = "Fingerprint Icon, Glyph & Hold Animation") {
         FingerprintStylePreviewCard(config = config)
+
+        Text("Fingerprint Icon Style", style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FingerprintIconPreset.entries.forEach { preset ->
+                if (preset != FingerprintIconPreset.CUSTOM_PNG || config.fingerprintCustomImagePath.isNotBlank()) {
+                    FilterChip(
+                        selected = config.fingerprintIconPreset == preset,
+                        onClick = { onUpdateConfig(config.copy(fingerprintIconPreset = preset)) },
+                        label = { Text(preset.displayName) },
+                        modifier = Modifier.testTag("fp_icon_preset_${preset.name.lowercase()}")
+                    )
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1892,6 +1942,35 @@ private fun LockAndAodTabContent(
             }
         }
 
+        if (config.fingerprintIconPreset == FingerprintIconPreset.CHINESE_SEAL ||
+            config.fingerprintAnimStyle == FingerprintAnimStyle.CHINESE_GLYPH
+        ) {
+            OutlinedTextField(
+                value = config.fingerprintCustomGlyph,
+                onValueChange = { onUpdateConfig(config.copy(fingerprintCustomGlyph = it.take(2))) },
+                label = { Text("Chinese Glyph / Character") },
+                placeholder = { Text("印") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fingerprint_custom_glyph_field")
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("印", "龍", "光", "雪", "晶", "心", "月").forEach { ch ->
+                    FilterChip(
+                        selected = config.fingerprintCustomGlyph == ch,
+                        onClick = { onUpdateConfig(config.copy(fingerprintCustomGlyph = ch)) },
+                        label = { Text(ch) }
+                    )
+                }
+            }
+        }
+
         OutlinedTextField(
             value = config.fingerprintCustomText,
             onValueChange = { onUpdateConfig(config.copy(fingerprintCustomText = it.take(28))) },
@@ -1903,6 +1982,7 @@ private fun LockAndAodTabContent(
                 .testTag("fingerprint_custom_text_field")
         )
 
+        Text("Hold & Scan Animation", style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier
                 .fillMaxWidth()

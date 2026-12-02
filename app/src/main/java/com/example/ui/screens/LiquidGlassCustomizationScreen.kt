@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.rememberDeviceTiltState
+import com.example.ui.components.rememberRecordedLiquidGlassBackdrop
 import com.example.ui.customization.LiquidGlassConfig
 import kotlin.math.roundToInt
 
@@ -293,6 +296,8 @@ private fun LiquidGlassLivePreviewCard(
     tiltProvider: () -> Offset
 ) {
     val resolved = liquidGlass.resolveEffective()
+    val (backdropState, backdropModifier) = rememberRecordedLiquidGlassBackdrop(enabled = true)
+    CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdropState) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -301,8 +306,12 @@ private fun LiquidGlassLivePreviewCard(
             .testTag("liquid_glass_live_preview"),
         contentAlignment = Alignment.Center
     ) {
-        // High-contrast curved ribbon background so refraction, blur & chromatic edges pop immediately
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // High-contrast curved ribbon background recorded for real live glass blur & refraction
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(backdropModifier)
+        ) {
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
@@ -446,6 +455,7 @@ private fun LiquidGlassLivePreviewCard(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
         }
+    }
     }
 }
 

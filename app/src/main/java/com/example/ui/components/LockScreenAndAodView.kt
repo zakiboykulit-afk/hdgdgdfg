@@ -93,6 +93,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -168,6 +169,7 @@ import com.example.ui.customization.AodWallpaperShape
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.LiquidGlassConfig
 import com.example.ui.customization.FingerprintAnimStyle
+import com.example.ui.customization.FingerprintIconPreset
 import com.example.ui.customization.LockCardProfile
 import com.example.ui.customization.LockClockStyle
 import com.example.ui.customization.LockCornerShortcut
@@ -725,9 +727,13 @@ fun LockScreenAndAodView(
             .clip(screenShape)
             .onSizeChanged { containerSizeState.value = it }
             .graphicsLayer {
+                val useShaderRefraction = config.fingerprintAnimStyle == FingerprintAnimStyle.WATER_DROPLET ||
+                    config.fingerprintAnimStyle == FingerprintAnimStyle.AURORA_WAVE ||
+                    config.fingerprintAnimStyle == FingerprintAnimStyle.WHITE_WAVE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     dropletRuntimeShader != null &&
                     rippleActive &&
+                    useShaderRefraction &&
                     size.width > 1f &&
                     size.height > 1f
                 ) {
@@ -881,10 +887,18 @@ fun LockScreenAndAodView(
                     }
                 }
 
+            val useLocalBackdrop = !isTransparentSysWallpaper && !hasExternalSuperWallpaperBackdrop
+            val (localBackdropState, localBackdropModifier) = rememberRecordedLiquidGlassBackdrop(
+                enabled = useLocalBackdrop
+            )
+            val parentBackdrop = LocalLiquidGlassBackdrop.current
+            val resolvedBackdrop = if (useLocalBackdrop) localBackdropState else parentBackdrop
+
             // 1. Wallpaper layer (skipped when external Super Wallpaper layer drives AOD -> Lock -> Home continuously)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(localBackdropModifier)
                     .graphicsLayer {
                         val dragY = dragOffsetYAnim.value
                         val dragScale = 1f - (dragY / -1400f).coerceIn(0f, 0.10f)
@@ -1164,6 +1178,7 @@ fun LockScreenAndAodView(
             }
 
             // 2. Unified Moving Clock + Telemetry + Action Chrome Layer (Status & Nav bars are hidden)
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides resolvedBackdrop) {
             if (!isLockEditMode) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -1374,7 +1389,7 @@ fun LockScreenAndAodView(
                                         .padding(6.dp)
                                 ) {
                                     Text(
-                                        text = "${String.format("%.2fx", config.lockClockWidthScale)} · ${String.format("%.2fx", config.lockClockHeightScale)}",
+                                        text = "${String.format("%.2fx", config.lockClockSizeScale)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1391,21 +1406,17 @@ fun LockScreenAndAodView(
                                         .size(34.dp)
                                         .testTag("lock_clock_drag_handle")
                                         .pointerInput(Unit) {
-                                            var w = latestCfg.lockClockWidthScale
-                                            var h = latestCfg.lockClockHeightScale
+                                            var sScale = latestCfg.lockClockSizeScale
                                             detectDragGestures(
                                                 onDragStart = {
-                                                    w = latestCfg.lockClockWidthScale
-                                                    h = latestCfg.lockClockHeightScale
+                                                    sScale = latestCfg.lockClockSizeScale
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
-                                                    w = (w + dragAmount.x / 220f).coerceIn(0.55f, 1.65f)
-                                                    h = (h + dragAmount.y / 180f).coerceIn(0.70f, 2.50f)
+                                                    sScale = (sScale + (dragAmount.x + dragAmount.y) / 360f).coerceIn(0.65f, 1.60f)
                                                     onUpdateConfig(
                                                         latestCfg.copy(
-                                                            lockClockWidthScale = w,
-                                                            lockClockHeightScale = h
+                                                            lockClockSizeScale = sScale
                                                         )
                                                     )
                                                 }
@@ -1415,7 +1426,7 @@ fun LockScreenAndAodView(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Outlined.AspectRatio,
-                                            contentDescription = "Drag to resize clock width and height",
+                                            contentDescription = "Drag to resize clock",
                                             tint = Color.Black,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -1483,7 +1494,7 @@ fun LockScreenAndAodView(
                                 LiquidGlassSurface(
                                     liquidGlass = config.liquidGlass,
                                     shape = RoundedCornerShape(16.dp),
-                                    baseTintColor = Color.Black
+                                    baseTintColor = Color(0xFFF6FAFF)
                                 ) {
                                     Text(
                                         text = config.lockPersonalNote,
@@ -1594,7 +1605,10 @@ fun LockScreenAndAodView(
                     ) {
                         BiometricFingerprintVisual(
                             style = config.fingerprintAnimStyle,
+                            iconPreset = config.fingerprintIconPreset,
+                            customGlyph = config.fingerprintCustomGlyph,
                             fingerprintBitmap = fingerprintBitmap,
+                            originalBitmap = fpAsset.originalBitmap,
                             isCustomPng = fpAsset.isCustomPng,
                             customText = config.fingerprintCustomText,
                             pressProgress = 0f,
@@ -1646,6 +1660,7 @@ fun LockScreenAndAodView(
                                     shortcut = config.lockLeftShortcut,
                                     flashlightOn = flashlightOn,
                                     liquidGlass = config.liquidGlass,
+                                    buttonSizeDp = config.lockLeftShortcutSizeDp,
                                     testTag = "lock_left_shortcut",
                                     onClick = {
                                         handleCornerShortcut(
@@ -1657,7 +1672,7 @@ fun LockScreenAndAodView(
                                     }
                                 )
                             } else {
-                                Spacer(modifier = Modifier.size(48.dp))
+                                Spacer(modifier = Modifier.size(config.lockLeftShortcutSizeDp.coerceIn(36f, 76f).dp))
                             }
                         }
 
@@ -1681,6 +1696,7 @@ fun LockScreenAndAodView(
                                     shortcut = config.lockRightShortcut,
                                     flashlightOn = flashlightOn,
                                     liquidGlass = config.liquidGlass,
+                                    buttonSizeDp = config.lockRightShortcutSizeDp,
                                     testTag = "lock_right_shortcut",
                                     onClick = {
                                         handleCornerShortcut(
@@ -1692,76 +1708,28 @@ fun LockScreenAndAodView(
                                     }
                                 )
                             } else {
-                                Spacer(modifier = Modifier.size(48.dp))
+                                Spacer(modifier = Modifier.size(config.lockRightShortcutSizeDp.coerceIn(36f, 76f).dp))
                             }
                         }
                     }
                 }
             }
             }
-        }
 
-        // 3. Vibrant Caustic Water Droplet Rim Overlay (reads Animatable values only inside Draw phase)
+        // 3. Fingerprint Hold / Unlock Fullscreen Animation Overlay
         if (rippleActive && !isLockEditMode) {
             val center = if (touchCenterInRoot != Offset.Zero) touchCenterInRoot else sensorCenterInRoot
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            ) {
-                if (center != Offset.Zero) {
-                    val press = dropletProgress.value
-                    val radius = waveRadius.value
-                    val amp = waveAmp.value
-                    if (press > 0.01f) {
-                        val dropR = lerp(24.dp.toPx(), 78.dp.toPx(), press)
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color(0xFF66F3FF).copy(alpha = 0.28f * press),
-                                    Color(0xFFB58BFF).copy(alpha = 0.32f * press),
-                                    Color.White.copy(alpha = 0.45f * press),
-                                    Color.Transparent
-                                ),
-                                center = center,
-                                radius = dropR
-                            ),
-                            radius = dropR,
-                            center = center,
-                            blendMode = BlendMode.Screen
-                        )
-                    }
-
-                    if (amp > 0.01f && radius > 4f) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.72f to Color.Transparent,
-                                    0.85f to Color(0xFF00E5FF).copy(alpha = 0.34f * amp),
-                                    0.92f to Color(0xFFFF6EC7).copy(alpha = 0.24f * amp),
-                                    0.97f to Color.White.copy(alpha = 0.44f * amp),
-                                    1.0f to Color.Transparent
-                                ),
-                                center = center,
-                                radius = radius
-                            ),
-                            radius = radius,
-                            center = center,
-                            blendMode = BlendMode.Screen
-                        )
-                        val secondR = (radius * 0.62f).coerceAtLeast(1f)
-                        drawCircle(
-                            color = Color(0xFF7AF5FF).copy(alpha = 0.28f * amp),
-                            radius = secondR,
-                            center = center,
-                            style = Stroke(width = 3.dp.toPx()),
-                            blendMode = BlendMode.Screen
-                        )
-                    }
-                }
-            }
+            FingerprintRippleEffectOverlay(
+                style = config.fingerprintAnimStyle,
+                customGlyph = config.fingerprintCustomGlyph,
+                accentColor = Color(config.aodAccentColorHex),
+                center = center,
+                pressProgressProvider = { dropletProgress.value },
+                waveRadiusProvider = { waveRadius.value },
+                waveAmpProvider = { waveAmp.value },
+                scanPhaseProvider = { fpScanPhaseState.value },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         val lockPhotoPickerLauncher = rememberLauncherForActivityResult(
@@ -1805,6 +1773,7 @@ fun LockScreenAndAodView(
                 nowMillis = nowMillis,
                 batteryPct = batteryPct,
                 isCharging = isCharging,
+                nextAlarmText = nextAlarmText,
                 activeWallpaperBitmap = activeWallpaperBitmap,
                 onUpdateConfig = onUpdateConfig,
                 onPickCustomPhoto = {
@@ -1818,6 +1787,7 @@ fun LockScreenAndAodView(
                 }
             )
         }
+        } // end CompositionLocalProvider(LocalLiquidGlassBackdrop)
 
         // Lock Password / PIN prompt (ONLY for swipe-up / double-tap unlock; Fingerprint hold skips this completely!)
         if (showPasswordPrompt) {
@@ -1835,9 +1805,11 @@ fun LockScreenAndAodView(
         }
     }
 }
+}
 
 data class FingerprintAsset(
     val bitmap: ImageBitmap? = null,
+    val originalBitmap: ImageBitmap? = null,
     val isCustomPng: Boolean = false
 )
 
@@ -1846,6 +1818,9 @@ fun rememberFingerprintAsset(customImagePath: String = ""): FingerprintAsset {
     val context = LocalContext.current
     val asset by produceState(initialValue = FingerprintAsset(), customImagePath, context) {
         value = withContext(Dispatchers.IO) {
+            val originalBmp = runCatching {
+                BitmapFactory.decodeResource(context.resources, R.drawable.ic_fingerprint_sensor)?.asImageBitmap()
+            }.getOrNull()
             val customBmp = if (customImagePath.isNotBlank()) {
                 runCatching {
                     val filePath = if (customImagePath.startsWith("file://")) {
@@ -1868,12 +1843,9 @@ fun rememberFingerprintAsset(customImagePath: String = ""): FingerprintAsset {
                 null
             }
             if (customBmp != null) {
-                FingerprintAsset(bitmap = customBmp, isCustomPng = true)
+                FingerprintAsset(bitmap = customBmp, originalBitmap = originalBmp, isCustomPng = true)
             } else {
-                val fallback = runCatching {
-                    BitmapFactory.decodeResource(context.resources, R.drawable.ic_fingerprint_sensor)?.asImageBitmap()
-                }.getOrNull()
-                FingerprintAsset(bitmap = fallback, isCustomPng = false)
+                FingerprintAsset(bitmap = originalBmp, originalBitmap = originalBmp, isCustomPng = false)
             }
         }
     }
@@ -1916,6 +1888,9 @@ private fun LunarLockClockIsolation(
 fun BiometricFingerprintVisual(
     style: FingerprintAnimStyle,
     fingerprintBitmap: ImageBitmap?,
+    originalBitmap: ImageBitmap? = null,
+    iconPreset: FingerprintIconPreset = FingerprintIconPreset.ORIGINAL,
+    customGlyph: String = "印",
     isCustomPng: Boolean = false,
     customText: String = "",
     pressProgress: Float,
@@ -1930,22 +1905,204 @@ fun BiometricFingerprintVisual(
     scanPhaseProvider: (() -> Float)? = null,
     breathingAlphaProvider: (() -> Float)? = null
 ) {
+    fun currentPress(): Float = (pressProgressProvider?.invoke() ?: pressProgress).coerceIn(0f, 1f)
     fun currentScale(): Float {
-        val pressVal = (pressProgressProvider?.invoke() ?: pressProgress).coerceIn(0f, 1f)
+        val pressVal = currentPress()
         return 1f + sin(pressVal * PI).toFloat() * 0.16f + (if (unlockBurstActive) 0.14f else 0f)
     }
     fun currentAlpha(): Float = if (isAmbient) (breathingAlphaProvider?.invoke() ?: breathingAlpha) else 0.96f
+
+    val effectivePreset = when {
+        iconPreset == FingerprintIconPreset.CUSTOM_PNG && isCustomPng && fingerprintBitmap != null ->
+            FingerprintIconPreset.CUSTOM_PNG
+        iconPreset == FingerprintIconPreset.CUSTOM_PNG && !isCustomPng ->
+            FingerprintIconPreset.ORIGINAL
+        else -> iconPreset
+    }
+    val resolvedGlyph = customGlyph.trim().ifBlank { "印" }.take(2)
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.size(76.dp)
     ) {
-        if (fingerprintBitmap != null) {
-            if (isCustomPng) {
-                Image(
-                    bitmap = fingerprintBitmap,
-                    contentDescription = "Custom fingerprint icon",
-                    contentScale = ContentScale.Fit,
+        // Hold-responsive ambient aura behind the sensor icon
+        Canvas(
+            modifier = Modifier
+                .size(76.dp)
+                .graphicsLayer {
+                    val s = currentScale()
+                    scaleX = s
+                    scaleY = s
+                }
+        ) {
+            val pressVal = currentPress()
+            val phase = scanPhaseProvider?.invoke() ?: scanPhase
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val baseR = size.minDimension * 0.44f
+
+            when (style) {
+                FingerprintAnimStyle.HALO_GLOWING -> {
+                    val idlePulse = 0.25f + 0.15f * sin(phase * 2f * PI).toFloat()
+                    val strength = (idlePulse + pressVal * 0.72f).coerceIn(0f, 1f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.42f * strength),
+                                accentColor.copy(alpha = 0.28f * strength),
+                                Color.Transparent
+                            ),
+                            center = Offset(cx, cy),
+                            radius = baseR * (1.05f + pressVal * 0.25f)
+                        ),
+                        radius = baseR * (1.05f + pressVal * 0.25f),
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.35f + 0.50f * pressVal),
+                        radius = baseR * 0.86f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = (1.5f + 1.8f * pressVal).dp.toPx())
+                    )
+                }
+                FingerprintAnimStyle.EVERYTHING_WHITE -> {
+                    if (pressVal > 0.02f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.88f * pressVal),
+                                    Color.White.copy(alpha = 0.46f * pressVal),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = baseR * (0.95f + pressVal * 0.35f)
+                            ),
+                            radius = baseR * (0.95f + pressVal * 0.35f),
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+                FingerprintAnimStyle.WHITE_WAVE -> {
+                    if (pressVal > 0.02f) {
+                        val r1 = baseR * (0.72f + pressVal * 0.38f)
+                        drawCircle(
+                            color = Color.White.copy(alpha = (0.75f * (1f - pressVal * 0.3f)).coerceIn(0f, 0.85f)),
+                            radius = r1,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 2.4.dp.toPx())
+                        )
+                    }
+                }
+                FingerprintAnimStyle.OPTICAL_PULSE -> {
+                    if (pressVal > 0.02f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF42FFB8).copy(alpha = 0.48f * pressVal),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = baseR
+                            ),
+                            radius = baseR,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+                FingerprintAnimStyle.MINIMAL_HALO -> {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.22f + 0.48f * pressVal),
+                        radius = baseR * 0.82f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+                }
+                else -> Unit
+            }
+        }
+
+        // Foreground Sensor Visual Preset
+        when (effectivePreset) {
+            FingerprintIconPreset.ORIGINAL -> {
+                val bmp = originalBitmap ?: fingerprintBitmap
+                if (bmp != null) {
+                    val tintCol = when (style) {
+                        FingerprintAnimStyle.CYBER_BEAM -> Color(0xFF66EEFF)
+                        FingerprintAnimStyle.OPTICAL_PULSE -> Color(0xFF42FFB8)
+                        FingerprintAnimStyle.WHITE_WAVE,
+                        FingerprintAnimStyle.SCAN_WHITE,
+                        FingerprintAnimStyle.EVERYTHING_WHITE,
+                        FingerprintAnimStyle.HALO_GLOWING,
+                        FingerprintAnimStyle.MINIMAL_HALO -> Color.White
+                        FingerprintAnimStyle.AURORA_WAVE -> Color(0xFF9CAEFF)
+                        FingerprintAnimStyle.CHINESE_GLYPH -> Color(0xFFFFF4D6)
+                        FingerprintAnimStyle.WATER_DROPLET -> Color(0xFF8BE8FF)
+                    }
+                    val pressVal = currentPress()
+                    val fpFilter = if (pressVal > 0.04f) {
+                        val alphaMul = if (style == FingerprintAnimStyle.EVERYTHING_WHITE) 0.92f else 0.42f
+                        ColorFilter.tint(tintCol.copy(alpha = (alphaMul * pressVal).coerceIn(0f, 0.92f)), BlendMode.SrcAtop)
+                    } else null
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = "Fingerprint sensor",
+                        contentScale = ContentScale.Fit,
+                        colorFilter = fpFilter,
+                        modifier = Modifier
+                            .size(60.dp)
+                            .graphicsLayer {
+                                val s = currentScale()
+                                scaleX = s
+                                scaleY = s
+                                alpha = currentAlpha()
+                            }
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Fingerprint,
+                        contentDescription = "Fingerprint sensor",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .graphicsLayer {
+                                val s = currentScale()
+                                scaleX = s
+                                scaleY = s
+                                alpha = currentAlpha()
+                            }
+                    )
+                }
+            }
+
+            FingerprintIconPreset.CUSTOM_PNG -> {
+                val bmp = fingerprintBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = "Custom fingerprint icon",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(58.dp)
+                            .graphicsLayer {
+                                val s = currentScale()
+                                scaleX = s
+                                scaleY = s
+                                alpha = currentAlpha()
+                            }
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Fingerprint,
+                        contentDescription = "Fingerprint sensor",
+                        tint = Color.White,
+                        modifier = Modifier.size(48.dp)
+                    )
+                }
+            }
+
+            FingerprintIconPreset.CHINESE_SEAL -> {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(58.dp)
                         .graphicsLayer {
@@ -1954,59 +2111,251 @@ fun BiometricFingerprintVisual(
                             scaleY = s
                             alpha = currentAlpha()
                         }
-                )
-            } else {
-                val stylePressTint = when (style) {
-                    FingerprintAnimStyle.CYBER_BEAM -> Color(0xFF66EEFF)
-                    FingerprintAnimStyle.OPTICAL_PULSE -> Color(0xFF42FFB8)
-                    FingerprintAnimStyle.MINIMAL_HALO -> Color.White
-                    FingerprintAnimStyle.AURORA_WAVE -> Color(0xFF9CAEFF)
-                }
-                val isPressed by remember(pressProgressProvider, pressProgress) {
-                    derivedStateOf { (pressProgressProvider?.invoke() ?: pressProgress) > 0.04f }
-                }
-                val fpFilter = if (isPressed) {
-                    val pressVal = (pressProgressProvider?.invoke() ?: pressProgress).coerceIn(0f, 1f)
-                    ColorFilter.tint(
-                        stylePressTint.copy(alpha = (0.35f * pressVal).coerceIn(0f, 0.45f)),
-                        BlendMode.SrcAtop
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val pressVal = currentPress()
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.12f + 0.25f * pressVal),
+                            radius = size.minDimension * 0.47f
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.72f + 0.24f * pressVal),
+                            radius = size.minDimension * 0.47f,
+                            style = Stroke(width = 1.8.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.34f),
+                            radius = size.minDimension * 0.39f,
+                            style = Stroke(width = 0.9.dp.toPx())
+                        )
+                    }
+                    Text(
+                        text = resolvedGlyph,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            shadow = Shadow(
+                                color = Color.White.copy(alpha = 0.65f),
+                                offset = Offset.Zero,
+                                blurRadius = 10f
+                            )
+                        ),
+                        color = Color.White
                     )
-                } else {
-                    null
                 }
-                Image(
-                    bitmap = fingerprintBitmap,
-                    contentDescription = "Fingerprint sensor",
-                    contentScale = ContentScale.Fit,
-                    colorFilter = fpFilter,
+            }
+
+            FingerprintIconPreset.CLASSIC_BIOMETRIC -> {
+                Canvas(
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(56.dp)
                         .graphicsLayer {
                             val s = currentScale()
                             scaleX = s
                             scaleY = s
                             alpha = currentAlpha()
                         }
-                )
-            }
-        } else {
-            Icon(
-                imageVector = Icons.Outlined.Fingerprint,
-                contentDescription = "Fingerprint sensor",
-                tint = Color.White,
-                modifier = Modifier
-                    .size(48.dp)
-                    .graphicsLayer {
-                        val s = currentScale()
-                        scaleX = s
-                        scaleY = s
-                        alpha = currentAlpha()
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val maxR = size.minDimension * 0.46f
+                    val strokeW = 2.1.dp.toPx()
+                    val pressVal = currentPress()
+                    val ridgeColor = if (style == FingerprintAnimStyle.EVERYTHING_WHITE && pressVal > 0.2f) {
+                        Color.White
+                    } else {
+                        Color.White.copy(alpha = 0.92f)
                     }
-            )
+                    for (i in 1..6) {
+                        val f = i / 6f
+                        val rw = maxR * f * 0.88f
+                        val rh = maxR * f * 1.08f
+                        val topLeft = Offset(cx - rw, cy - rh)
+                        val ovalSize = Size(rw * 2f, rh * 2f)
+                        val startA = -70f + (i * 22f)
+                        drawArc(
+                            color = ridgeColor,
+                            startAngle = startA,
+                            sweepAngle = 210f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = ovalSize,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = ridgeColor.copy(alpha = 0.72f),
+                            startAngle = startA + 232f,
+                            sweepAngle = 95f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = ovalSize,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            FingerprintIconPreset.CONCENTRIC_SONAR -> {
+                Canvas(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .graphicsLayer {
+                            val s = currentScale()
+                            scaleX = s
+                            scaleY = s
+                            alpha = currentAlpha()
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val maxR = size.minDimension * 0.46f
+                    listOf(0.96f, 0.70f, 0.44f).forEachIndexed { idx, frac ->
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.85f - idx * 0.14f),
+                            radius = maxR * frac,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = (1.8f - idx * 0.2f).dp.toPx())
+                        )
+                    }
+                    drawCircle(color = Color.White, radius = maxR * 0.14f, center = Offset(cx, cy))
+                }
+            }
+
+            FingerprintIconPreset.CRYSTAL_PRISM -> {
+                Canvas(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .graphicsLayer {
+                            val s = currentScale()
+                            scaleX = s
+                            scaleY = s
+                            alpha = currentAlpha()
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = size.minDimension * 0.44f
+                    val outer = Path().apply {
+                        moveTo(cx, cy - r)
+                        lineTo(cx + r * 0.78f, cy - r * 0.35f)
+                        lineTo(cx + r * 0.78f, cy + r * 0.35f)
+                        lineTo(cx, cy + r)
+                        lineTo(cx - r * 0.78f, cy + r * 0.35f)
+                        lineTo(cx - r * 0.78f, cy - r * 0.35f)
+                        close()
+                    }
+                    drawPath(outer, color = Color.White.copy(alpha = 0.14f))
+                    drawPath(outer, color = Color.White.copy(alpha = 0.90f), style = Stroke(width = 2.dp.toPx()))
+                    val inner = Path().apply {
+                        moveTo(cx, cy - r * 0.52f)
+                        lineTo(cx + r * 0.44f, cy)
+                        lineTo(cx, cy + r * 0.52f)
+                        lineTo(cx - r * 0.44f, cy)
+                        close()
+                    }
+                    drawPath(inner, color = Color.White.copy(alpha = 0.65f), style = Stroke(width = 1.4.dp.toPx()))
+                }
+            }
+
+            FingerprintIconPreset.CYBER_RETICLE -> {
+                Canvas(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .graphicsLayer {
+                            val s = currentScale()
+                            scaleX = s
+                            scaleY = s
+                            alpha = currentAlpha()
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = size.minDimension * 0.42f
+                    val sw = 2.2.dp.toPx()
+                    listOf(25f, 115f, 205f, 295f).forEach { start ->
+                        drawArc(
+                            color = Color.White,
+                            startAngle = start,
+                            sweepAngle = 40f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r, cy - r),
+                            size = Size(r * 2f, r * 2f),
+                            style = Stroke(width = sw, cap = StrokeCap.Round)
+                        )
+                    }
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.55f),
+                        radius = r * 0.56f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+                    drawCircle(color = Color.White, radius = r * 0.16f, center = Offset(cx, cy))
+                }
+            }
+
+            FingerprintIconPreset.PURE_HALO_RING -> {
+                Canvas(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .graphicsLayer {
+                            val s = currentScale()
+                            scaleX = s
+                            scaleY = s
+                            alpha = currentAlpha()
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = size.minDimension * 0.40f
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.92f),
+                        radius = r,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.8.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.25f),
+                        radius = r * 0.62f,
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+
+            FingerprintIconPreset.STARLIGHT_ORB -> {
+                Canvas(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .graphicsLayer {
+                            val s = currentScale()
+                            scaleX = s
+                            scaleY = s
+                            alpha = currentAlpha()
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val r = size.minDimension * 0.44f
+                    val star = Path().apply {
+                        moveTo(cx, cy - r)
+                        quadraticTo(cx, cy, cx + r, cy)
+                        quadraticTo(cx, cy, cx, cy + r)
+                        quadraticTo(cx, cy, cx - r, cy)
+                        quadraticTo(cx, cy, cx, cy - r)
+                        close()
+                    }
+                    drawPath(star, color = Color.White.copy(alpha = 0.92f))
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.40f),
+                        radius = r * 0.72f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
         }
 
         // Direct scan shimmer across the fingerprint glyph on press (reads providers strictly in Draw/GraphicsLayer)
-        if (style == FingerprintAnimStyle.CYBER_BEAM) {
+        if (style == FingerprintAnimStyle.CYBER_BEAM || style == FingerprintAnimStyle.SCAN_WHITE) {
+            val isWhiteScan = style == FingerprintAnimStyle.SCAN_WHITE
             Canvas(
                 modifier = Modifier
                     .size(56.dp)
@@ -2016,19 +2365,395 @@ fun BiometricFingerprintVisual(
                         scaleY = s
                     }
             ) {
-                val pressVal = (pressProgressProvider?.invoke() ?: pressProgress).coerceIn(0f, 1f)
+                val pressVal = currentPress()
                 if (pressVal <= 0.02f) return@Canvas
                 val phase = scanPhaseProvider?.invoke() ?: scanPhase
                 val beamNorm = (sin(phase * 2f * PI).toFloat() * 0.5f + 0.5f)
-                val beamY = lerp(size.height * 0.16f, size.height * 0.84f, beamNorm)
+                val beamY = lerp(size.height * 0.14f, size.height * 0.86f, beamNorm)
+                val beamColors = if (isWhiteScan) {
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.75f), Color.White, Color.White.copy(alpha = 0.75f), Color.Transparent)
+                } else {
+                    listOf(Color.Transparent, Color(0xFF00F0FF), Color.White, Color(0xFF00F0FF), Color.Transparent)
+                }
                 drawLine(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0xFF00F0FF), Color.White, Color(0xFF00F0FF), Color.Transparent)
-                    ),
-                    start = Offset(size.width * 0.12f, beamY),
-                    end = Offset(size.width * 0.88f, beamY),
-                    strokeWidth = 2.6.dp.toPx(),
+                    brush = Brush.horizontalGradient(beamColors),
+                    start = Offset(size.width * 0.10f, beamY),
+                    end = Offset(size.width * 0.90f, beamY),
+                    strokeWidth = (if (isWhiteScan) 3.2f else 2.6f).dp.toPx(),
                     cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FingerprintRippleEffectOverlay(
+    style: FingerprintAnimStyle,
+    customGlyph: String,
+    accentColor: Color,
+    center: Offset,
+    pressProgressProvider: () -> Float,
+    waveRadiusProvider: () -> Float,
+    waveAmpProvider: () -> Float,
+    scanPhaseProvider: () -> Float,
+    modifier: Modifier = Modifier
+) {
+    val resolvedGlyph = customGlyph.trim().ifBlank { "印" }.take(2)
+    Box(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        ) {
+            if (center == Offset.Zero) return@Canvas
+            val press = pressProgressProvider().coerceIn(0f, 1f)
+            val radius = waveRadiusProvider().coerceAtLeast(1f)
+            val amp = waveAmpProvider().coerceIn(0f, 1.5f)
+            val scan = scanPhaseProvider()
+
+            when (style) {
+                FingerprintAnimStyle.AURORA_WAVE -> {
+                    if (press > 0.01f) {
+                        val dropR = lerp(24.dp.toPx(), 82.dp.toPx(), press)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color(0xFF66F3FF).copy(alpha = 0.28f * press),
+                                    Color(0xFFB58BFF).copy(alpha = 0.34f * press),
+                                    Color.White.copy(alpha = 0.45f * press),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = dropR
+                            ),
+                            radius = dropR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.72f to Color.Transparent,
+                                    0.85f to Color(0xFF00E5FF).copy(alpha = 0.34f * amp),
+                                    0.92f to Color(0xFFFF6EC7).copy(alpha = 0.24f * amp),
+                                    0.97f to Color.White.copy(alpha = 0.44f * amp),
+                                    1.0f to Color.Transparent
+                                ),
+                                center = center,
+                                radius = radius
+                            ),
+                            radius = radius,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                        drawCircle(
+                            color = Color(0xFF7AF5FF).copy(alpha = 0.28f * amp),
+                            radius = (radius * 0.62f).coerceAtLeast(1f),
+                            center = center,
+                            style = Stroke(width = 3.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.WHITE_WAVE -> {
+                    if (press > 0.01f) {
+                        val dropR = lerp(24.dp.toPx(), 96.dp.toPx(), press)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.36f * press),
+                                    Color(0xFFEAF4FF).copy(alpha = 0.52f * press),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = dropR
+                            ),
+                            radius = dropR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.74f to Color.Transparent,
+                                    0.88f to Color.White.copy(alpha = 0.38f * amp),
+                                    0.95f to Color.White.copy(alpha = 0.65f * amp),
+                                    1.0f to Color.Transparent
+                                ),
+                                center = center,
+                                radius = radius
+                            ),
+                            radius = radius,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.40f * amp),
+                            radius = (radius * 0.68f).coerceAtLeast(1f),
+                            center = center,
+                            style = Stroke(width = 2.6.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.24f * amp),
+                            radius = (radius * 0.42f).coerceAtLeast(1f),
+                            center = center,
+                            style = Stroke(width = 1.6.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.SCAN_WHITE -> {
+                    if (press > 0.01f) {
+                        val sweepR = lerp(34.dp.toPx(), 130.dp.toPx(), press)
+                        val beamNorm = (sin(scan * 2f * PI).toFloat() * 0.5f + 0.5f)
+                        val beamY = center.y + lerp(-sweepR * 0.7f, sweepR * 0.7f, beamNorm)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.42f * press),
+                            radius = sweepR * 0.55f,
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color.White, Color.White, Color.Transparent),
+                                startX = center.x - sweepR,
+                                endX = center.x + sweepR
+                            ),
+                            start = Offset(center.x - sweepR, beamY),
+                            end = Offset(center.x + sweepR, beamY),
+                            strokeWidth = 3.5.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.55f * amp),
+                            radius = radius,
+                            center = center,
+                            style = Stroke(width = 3.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.EVERYTHING_WHITE -> {
+                    val washR = maxOf(lerp(44.dp.toPx(), size.maxDimension * 0.42f, press), radius * 0.92f)
+                    val washAlpha = (press * 0.62f + amp * 0.34f).coerceIn(0f, 0.92f)
+                    if (washAlpha > 0.01f && washR > 2f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.White.copy(alpha = washAlpha),
+                                    0.45f to Color.White.copy(alpha = washAlpha * 0.78f),
+                                    0.82f to Color.White.copy(alpha = washAlpha * 0.28f),
+                                    1.0f to Color.Transparent
+                                ),
+                                center = center,
+                                radius = washR
+                            ),
+                            radius = washR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.CHINESE_GLYPH -> {
+                    val haloR = lerp(42.dp.toPx(), 112.dp.toPx(), press)
+                    if (press > 0.01f || amp > 0.01f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFFFF7DE).copy(alpha = 0.45f * press),
+                                    Color.White.copy(alpha = 0.24f * press),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = haloR
+                            ),
+                            radius = haloR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                        val ringR = maxOf(haloR * 0.85f, radius * 0.48f)
+                        drawCircle(
+                            color = Color(0xFFFFF2CC).copy(alpha = (0.55f * press + 0.35f * amp).coerceIn(0f, 0.85f)),
+                            radius = ringR,
+                            center = center,
+                            style = Stroke(width = 2.2.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.HALO_GLOWING -> {
+                    val glowR = lerp(52.dp.toPx(), 168.dp.toPx(), press)
+                    val glowAlpha = (0.58f * press + 0.32f * amp).coerceIn(0f, 0.88f)
+                    if (glowAlpha > 0.01f) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = glowAlpha),
+                                    accentColor.copy(alpha = glowAlpha * 0.62f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = glowR
+                            ),
+                            radius = glowR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                        if (amp > 0.01f && radius > 4f) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.38f * amp),
+                                radius = radius * 0.72f,
+                                center = center,
+                                style = Stroke(width = 2.4.dp.toPx()),
+                                blendMode = BlendMode.Screen
+                            )
+                        }
+                    }
+                }
+
+                FingerprintAnimStyle.CYBER_BEAM -> {
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            color = Color(0xFF00F0FF).copy(alpha = 0.48f * amp),
+                            radius = radius,
+                            center = center,
+                            style = Stroke(width = 3.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.35f * amp),
+                            radius = (radius * 0.65f).coerceAtLeast(1f),
+                            center = center,
+                            style = Stroke(width = 1.6.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.OPTICAL_PULSE -> {
+                    if (press > 0.01f) {
+                        val pulseR = lerp(28.dp.toPx(), 96.dp.toPx(), press)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF42FFB8).copy(alpha = 0.50f * press),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = pulseR
+                            ),
+                            radius = pulseR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            color = Color(0xFF42FFB8).copy(alpha = 0.45f * amp),
+                            radius = radius * 0.8f,
+                            center = center,
+                            style = Stroke(width = 3.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.MINIMAL_HALO -> {
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.30f * amp),
+                            radius = radius * 0.55f,
+                            center = center,
+                            style = Stroke(width = 1.8.dp.toPx())
+                        )
+                    }
+                }
+
+                FingerprintAnimStyle.WATER_DROPLET -> {
+                    if (press > 0.01f) {
+                        val dropR = lerp(24.dp.toPx(), 78.dp.toPx(), press)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color(0xFFA6EEFF).copy(alpha = 0.28f * press),
+                                    Color.White.copy(alpha = 0.44f * press),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = dropR
+                            ),
+                            radius = dropR,
+                            center = center,
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                    if (amp > 0.01f && radius > 4f) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.40f * amp),
+                            radius = radius * 0.72f,
+                            center = center,
+                            style = Stroke(width = 2.4.dp.toPx()),
+                            blendMode = BlendMode.Screen
+                        )
+                    }
+                }
+            }
+        }
+
+        if (style == FingerprintAnimStyle.CHINESE_GLYPH && center != Offset.Zero) {
+            val density = LocalDensity.current
+            val glyphBoxSizePx = with(density) { 120.dp.toPx() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .offset {
+                        val p = pressProgressProvider().coerceIn(0f, 1f)
+                        IntOffset(
+                            (center.x - glyphBoxSizePx / 2f).roundToInt(),
+                            (center.y - glyphBoxSizePx / 2f - with(density) { (78f * p).dp.toPx() }).roundToInt()
+                        )
+                    }
+                    .size(120.dp)
+                    .graphicsLayer {
+                        val p = pressProgressProvider().coerceIn(0f, 1f)
+                        val amp = waveAmpProvider().coerceIn(0f, 1.5f)
+                        val s = 0.75f + p * 0.65f + amp * 0.12f
+                        scaleX = s
+                        scaleY = s
+                        alpha = (p * 1.15f).coerceIn(0f, 1f)
+                    }
+            ) {
+                Text(
+                    text = resolvedGlyph,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 54.sp,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(
+                            color = Color(0xFFFFE7A3).copy(alpha = 0.90f),
+                            offset = Offset.Zero,
+                            blurRadius = 26f
+                        )
+                    ),
+                    color = Color.White,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -2443,6 +3168,14 @@ fun LockClockDisplay(
             }
         }
 
+    val activeStretchModifier = if (
+        kotlin.math.abs(wScale - 1f) > 0.01f || kotlin.math.abs(hScale - 1f) > 0.01f
+    ) {
+        stretchLayoutModifier
+    } else {
+        Modifier
+    }
+
     if (config.lockClockStyle == LockClockStyle.LUNAR_MINIMAL) {
         val amb = ambientFraction.coerceIn(0f, 1f)
         val lockVis = (1f - amb * 1.45f).coerceIn(0f, 1f)
@@ -2457,7 +3190,7 @@ fun LockClockDisplay(
 
         Column(
             horizontalAlignment = Alignment.Start,
-            modifier = stretchLayoutModifier.then(blurModifier)
+            modifier = activeStretchModifier
         ) {
             Text(
                 text = fullTimeText,
@@ -2470,7 +3203,8 @@ fun LockClockDisplay(
                     shadow = lunarShadow,
                     platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
-                color = rawTint.copy(alpha = (effectiveOpacity * lerp(0.96f, 0.80f, amb)).coerceIn(0.15f, 1f))
+                color = rawTint.copy(alpha = (effectiveOpacity * lerp(0.96f, 0.80f, amb)).coerceIn(0.15f, 1f)),
+                modifier = blurModifier
             )
 
             Box(contentAlignment = Alignment.TopStart) {
@@ -2590,16 +3324,16 @@ fun LockClockDisplay(
 
         Box(
             contentAlignment = Alignment.Center,
-            modifier = stretchLayoutModifier.then(blurModifier)
+            modifier = activeStretchModifier
         ) {
             when (config.lockClockStyle) {
                 LockClockStyle.LUNAR_MINIMAL -> Unit
                 LockClockStyle.IOS_LONG -> {
                     val longStyle = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = fontFamily,
-                        fontSize = (96f * s).sp,
-                        lineHeight = (96f * s).sp,
-                        letterSpacing = (-2f * s).sp,
+                        fontSize = (120f * s).sp,
+                        lineHeight = (120f * s).sp,
+                        letterSpacing = (-2.5f * s).sp,
                         fontWeight = customWeight,
                         shadow = Shadow(
                             color = Color.Black.copy(alpha = if (isAmbient) 0.60f else 0.30f),
@@ -2612,7 +3346,8 @@ fun LockClockDisplay(
                         text = fullTimeText,
                         style = longStyle,
                         color = baseColor,
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = blurModifier
                     )
                 }
                 LockClockStyle.STENCIL_POSTER -> {
@@ -2632,7 +3367,8 @@ fun LockClockDisplay(
                                     width = (2.2f * s).coerceAtLeast(1f)
                                 )
                             ),
-                            color = baseColor
+                            color = baseColor,
+                            modifier = blurModifier
                         )
                     }
                 }
@@ -2657,7 +3393,8 @@ fun LockClockDisplay(
                                     width = (1.8f * s).coerceAtLeast(1f)
                                 )
                             ),
-                            color = rawTint
+                            color = rawTint,
+                            modifier = blurModifier
                         )
                     }
                 }
@@ -2678,7 +3415,10 @@ fun LockClockDisplay(
                         fontWeight = customWeight,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     )
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = blurModifier
+                    ) {
                         // Subtle translucent inner glow behind glass digits
                         Text(
                             text = fullTimeText,
@@ -2718,11 +3458,15 @@ fun LockClockDisplay(
                             fontWeight = customWeight,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
-                        color = baseColor
+                        color = baseColor,
+                        modifier = blurModifier
                     )
                 }
                 LockClockStyle.STACKED_TWO_LINE -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = blurModifier
+                    ) {
                         Text(
                             text = hourText,
                             style = MaterialTheme.typography.displayLarge.copy(
@@ -2758,7 +3502,8 @@ fun LockClockDisplay(
                             letterSpacing = 1.5.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false)
                         ),
-                        color = baseColor
+                        color = baseColor,
+                        modifier = blurModifier
                     )
                 }
                 LockClockStyle.ANALOG_CLASSIC -> {
@@ -2820,7 +3565,7 @@ fun LockClockDisplay(
                     LiquidGlassSurface(
                         liquidGlass = config.liquidGlass,
                         shape = RoundedCornerShape(30.dp),
-                        baseTintColor = rawTint
+                        baseTintColor = Color(0xFFF6FAFF)
                     ) {
                         Text(
                             text = fullTimeText,
@@ -2830,7 +3575,9 @@ fun LockClockDisplay(
                                 fontWeight = customWeight
                             ),
                             color = baseColor,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 24.dp, vertical = 10.dp)
+                                .then(blurModifier)
                         )
                     }
                 }
@@ -2871,7 +3618,7 @@ fun LockClockDisplay(
 }
 
 @Composable
-private fun LockTelemetryPill(
+internal fun LockTelemetryPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     text: String,
     liquidGlass: LiquidGlassConfig
@@ -2879,7 +3626,7 @@ private fun LockTelemetryPill(
     LiquidGlassSurface(
         liquidGlass = liquidGlass,
         shape = CircleShape,
-        baseTintColor = Color.Black
+        baseTintColor = Color(0xFFF6FAFF)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -2906,11 +3653,15 @@ private fun LockCornerActionButton(
     shortcut: LockCornerShortcut,
     flashlightOn: Boolean,
     liquidGlass: LiquidGlassConfig,
+    buttonSizeDp: Float = 48f,
     testTag: String,
     onClick: () -> Unit
 ) {
+    val clampedSize = buttonSizeDp.coerceIn(36f, 76f)
+    val btnDp = clampedSize.dp
+    val iconDp = (clampedSize * 0.45f).dp
     if (shortcut == LockCornerShortcut.NONE) {
-        Spacer(modifier = Modifier.size(48.dp))
+        Spacer(modifier = Modifier.size(btnDp))
         return
     }
     val icon = when (shortcut) {
@@ -2926,10 +3677,10 @@ private fun LockCornerActionButton(
     LiquidGlassSurface(
         liquidGlass = liquidGlass,
         shape = CircleShape,
-        baseTintColor = if (active) Color.White else Color.Black,
+        baseTintColor = if (active) Color.White else Color(0xFFF6FAFF),
         fallbackAlphaOverride = if (active) 0.90f else null,
         modifier = Modifier
-            .size(48.dp)
+            .size(btnDp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .testTag(testTag)
@@ -2938,13 +3689,13 @@ private fun LockCornerActionButton(
             imageVector = icon,
             contentDescription = shortcut.displayName,
             tint = if (active) Color.Black else Color.White,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(iconDp)
         )
     }
 }
 
 @Composable
-private fun LockWeatherActivityWidgetChip(
+internal fun LockWeatherActivityWidgetChip(
     batteryPct: Int,
     accentColor: Color,
     liquidGlass: LiquidGlassConfig
@@ -2952,7 +3703,7 @@ private fun LockWeatherActivityWidgetChip(
     LiquidGlassSurface(
         liquidGlass = liquidGlass,
         shape = RoundedCornerShape(50),
-        baseTintColor = Color.Black,
+        baseTintColor = Color(0xFFF6FAFF),
         modifier = Modifier.testTag("lock_weather_activity_widget")
     ) {
         Row(

@@ -19,6 +19,7 @@ import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
 import com.example.ui.customization.DrawerStyle
 import com.example.ui.customization.FingerprintAnimStyle
+import com.example.ui.customization.FingerprintIconPreset
 import com.example.ui.customization.FolderCoverStyle
 import com.example.ui.customization.FolderOpenStyle
 import com.example.ui.customization.GrammaticalGenderPref
@@ -194,6 +195,8 @@ class LauncherPreferences(context: Context) {
         val CUST_LOCK_NOTE = stringPreferencesKey("cust_lock_note")
         val CUST_LOCK_LEFT_SHORTCUT = stringPreferencesKey("cust_lock_left_shortcut")
         val CUST_LOCK_RIGHT_SHORTCUT = stringPreferencesKey("cust_lock_right_shortcut")
+        val CUST_LOCK_LEFT_SHORTCUT_SIZE = floatPreferencesKey("cust_lock_left_shortcut_size")
+        val CUST_LOCK_RIGHT_SHORTCUT_SIZE = floatPreferencesKey("cust_lock_right_shortcut_size")
         val CUST_AOD_ENABLED = booleanPreferencesKey("cust_aod_enabled")
         val CUST_AOD_STYLE = stringPreferencesKey("cust_aod_style")
         val CUST_AOD_BRIGHTNESS = floatPreferencesKey("cust_aod_brightness")
@@ -206,9 +209,11 @@ class LauncherPreferences(context: Context) {
         val CUST_AOD_WALLPAPER_SHAPE = stringPreferencesKey("cust_aod_wallpaper_shape")
         val CUST_AOD_SHIFT = booleanPreferencesKey("cust_aod_shift")
         val CUST_AOD_MONOGRAM = stringPreferencesKey("cust_aod_monogram")
+        val CUST_FP_ICON_PRESET = stringPreferencesKey("cust_fp_icon_preset")
         val CUST_FINGERPRINT_ANIM_STYLE = stringPreferencesKey("cust_fingerprint_anim_style")
         val CUST_FP_CUSTOM_IMAGE_PATH = stringPreferencesKey("cust_fp_custom_image_path")
         val CUST_FP_CUSTOM_TEXT = stringPreferencesKey("cust_fp_custom_text")
+        val CUST_FP_CUSTOM_GLYPH = stringPreferencesKey("cust_fp_custom_glyph")
         val CUST_LOCK_PASSWORD_ENABLED = booleanPreferencesKey("cust_lock_password_enabled")
         val CUST_LOCK_PASSWORD_HASH = stringPreferencesKey("cust_lock_password_hash")
         val CUST_LOCK_PASSWORD_NUMERIC = booleanPreferencesKey("cust_lock_password_numeric")
@@ -380,6 +385,8 @@ class LauncherPreferences(context: Context) {
             lockPersonalNote = prefs[Keys.CUST_LOCK_NOTE].orEmpty(),
             lockLeftShortcut = LockCornerShortcut.fromName(prefs[Keys.CUST_LOCK_LEFT_SHORTCUT] ?: LockCornerShortcut.FLASHLIGHT.name),
             lockRightShortcut = LockCornerShortcut.fromName(prefs[Keys.CUST_LOCK_RIGHT_SHORTCUT] ?: LockCornerShortcut.CAMERA.name),
+            lockLeftShortcutSizeDp = (prefs[Keys.CUST_LOCK_LEFT_SHORTCUT_SIZE] ?: 48f).coerceIn(36f, 76f),
+            lockRightShortcutSizeDp = (prefs[Keys.CUST_LOCK_RIGHT_SHORTCUT_SIZE] ?: 48f).coerceIn(36f, 76f),
             aodEnabled = prefs[Keys.CUST_AOD_ENABLED] ?: true,
             aodStyle = AodClockStyle.fromName(prefs[Keys.CUST_AOD_STYLE]),
             aodBrightness = (prefs[Keys.CUST_AOD_BRIGHTNESS] ?: 0.04f).coerceIn(0.01f, 0.45f),
@@ -392,9 +399,11 @@ class LauncherPreferences(context: Context) {
             aodWallpaperShape = AodWallpaperShape.fromName(prefs[Keys.CUST_AOD_WALLPAPER_SHAPE]),
             aodShiftBurnIn = prefs[Keys.CUST_AOD_SHIFT] ?: true,
             aodMonogramText = prefs[Keys.CUST_AOD_MONOGRAM] ?: "CRYSTAL",
+            fingerprintIconPreset = FingerprintIconPreset.fromName(prefs[Keys.CUST_FP_ICON_PRESET]),
             fingerprintAnimStyle = FingerprintAnimStyle.fromName(prefs[Keys.CUST_FINGERPRINT_ANIM_STYLE]),
             fingerprintCustomImagePath = prefs[Keys.CUST_FP_CUSTOM_IMAGE_PATH].orEmpty(),
             fingerprintCustomText = prefs[Keys.CUST_FP_CUSTOM_TEXT].orEmpty().take(28),
+            fingerprintCustomGlyph = (prefs[Keys.CUST_FP_CUSTOM_GLYPH] ?: "印").take(4).ifBlank { "印" },
             lockPasswordEnabled = prefs[Keys.CUST_LOCK_PASSWORD_ENABLED] ?: false,
             lockPasswordHash = prefs[Keys.CUST_LOCK_PASSWORD_HASH].orEmpty(),
             lockPasswordIsNumeric = prefs[Keys.CUST_LOCK_PASSWORD_NUMERIC] ?: true,
@@ -613,6 +622,8 @@ class LauncherPreferences(context: Context) {
             it[Keys.CUST_LOCK_NOTE] = config.lockPersonalNote.take(64)
             it[Keys.CUST_LOCK_LEFT_SHORTCUT] = config.lockLeftShortcut.name
             it[Keys.CUST_LOCK_RIGHT_SHORTCUT] = config.lockRightShortcut.name
+            it[Keys.CUST_LOCK_LEFT_SHORTCUT_SIZE] = config.lockLeftShortcutSizeDp.coerceIn(36f, 76f)
+            it[Keys.CUST_LOCK_RIGHT_SHORTCUT_SIZE] = config.lockRightShortcutSizeDp.coerceIn(36f, 76f)
             it[Keys.CUST_AOD_ENABLED] = config.aodEnabled
             it[Keys.CUST_AOD_STYLE] = config.aodStyle.name
             it[Keys.CUST_AOD_BRIGHTNESS] = config.aodBrightness.coerceIn(0.01f, 0.45f)
@@ -625,9 +636,11 @@ class LauncherPreferences(context: Context) {
             it[Keys.CUST_AOD_WALLPAPER_SHAPE] = config.aodWallpaperShape.name
             it[Keys.CUST_AOD_SHIFT] = config.aodShiftBurnIn
             it[Keys.CUST_AOD_MONOGRAM] = config.aodMonogramText.take(12)
+            it[Keys.CUST_FP_ICON_PRESET] = config.fingerprintIconPreset.name
             it[Keys.CUST_FINGERPRINT_ANIM_STYLE] = config.fingerprintAnimStyle.name
             it[Keys.CUST_FP_CUSTOM_IMAGE_PATH] = config.fingerprintCustomImagePath
             it[Keys.CUST_FP_CUSTOM_TEXT] = config.fingerprintCustomText.take(28)
+            it[Keys.CUST_FP_CUSTOM_GLYPH] = config.fingerprintCustomGlyph.take(4).ifBlank { "印" }
             it[Keys.CUST_LOCK_PASSWORD_ENABLED] = config.lockPasswordEnabled
             it[Keys.CUST_LOCK_PASSWORD_HASH] = config.lockPasswordHash
             it[Keys.CUST_LOCK_PASSWORD_NUMERIC] = config.lockPasswordIsNumeric

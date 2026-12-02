@@ -9,6 +9,8 @@ import com.example.ui.customization.AppFontOption
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
 import com.example.ui.customization.DrawerStyle
+import com.example.ui.customization.FingerprintAnimStyle
+import com.example.ui.customization.FingerprintIconPreset
 import com.example.ui.customization.FolderCoverStyle
 import com.example.ui.customization.FolderOpenStyle
 import com.example.ui.customization.HomePageTransition
@@ -142,6 +144,11 @@ object LauncherCloudCodec {
             put("aodEnabled", config.aodEnabled)
             put("aodStyle", config.aodStyle.name)
             put("aodWallpaperShape", config.aodWallpaperShape.name)
+            put("lockLeftShortcutSizeDp", config.lockLeftShortcutSizeDp.toDouble())
+            put("lockRightShortcutSizeDp", config.lockRightShortcutSizeDp.toDouble())
+            put("fingerprintIconPreset", config.fingerprintIconPreset.name)
+            put("fingerprintAnimStyle", config.fingerprintAnimStyle.name)
+            put("fingerprintCustomGlyph", config.fingerprintCustomGlyph)
             put("homeUnlockAnimation", config.homeUnlockAnimation.name)
             put("transitionSpeedScale", config.transitionSpeedScale.toDouble())
             put("lgAdvanced", lg.isAdvancedMode)
@@ -205,6 +212,11 @@ object LauncherCloudCodec {
                 aodEnabled = obj.optBoolean("aodEnabled", current.aodEnabled),
                 aodStyle = safeEnum(obj.optString("aodStyle"), current.aodStyle),
                 aodWallpaperShape = safeEnum(obj.optString("aodWallpaperShape"), current.aodWallpaperShape),
+                lockLeftShortcutSizeDp = obj.optDouble("lockLeftShortcutSizeDp", current.lockLeftShortcutSizeDp.toDouble()).toFloat().coerceIn(36f, 76f),
+                lockRightShortcutSizeDp = obj.optDouble("lockRightShortcutSizeDp", current.lockRightShortcutSizeDp.toDouble()).toFloat().coerceIn(36f, 76f),
+                fingerprintIconPreset = safeEnum(obj.optString("fingerprintIconPreset"), current.fingerprintIconPreset),
+                fingerprintAnimStyle = safeEnum(obj.optString("fingerprintAnimStyle"), current.fingerprintAnimStyle),
+                fingerprintCustomGlyph = obj.optString("fingerprintCustomGlyph", current.fingerprintCustomGlyph).take(4).ifBlank { "印" },
                 homeUnlockAnimation = safeEnum(obj.optString("homeUnlockAnimation"), current.homeUnlockAnimation),
                 transitionSpeedScale = obj.optDouble("transitionSpeedScale", current.transitionSpeedScale.toDouble()).toFloat().coerceIn(0.25f, 2.5f),
                 liquidGlass = restoredLg

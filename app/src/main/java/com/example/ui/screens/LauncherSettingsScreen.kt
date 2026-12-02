@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,11 +88,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -330,13 +338,7 @@ fun LauncherSettingsScreen(
                         hiddenApps = hiddenApps,
                         onUnhideApp = onUnhideApp
                     )
-                    SettingsSubView.DEVELOPER -> DeveloperSubView(
-                        settings = settings,
-                        labOriginSlot = labOriginSlot,
-                        onLabOriginSlotChange = { labOriginSlot = it },
-                        onUpdateAnimationConfig = onUpdateAnimationConfig,
-                        onOpenFullscreenSwipeDemo = { showFullscreenSwipeDemo = true }
-                    )
+                    SettingsSubView.DEVELOPER -> DeveloperSubView()
                 }
             }
 
@@ -1492,14 +1494,75 @@ private fun AnimationsAndMotionSubView(
 }
 
 @Composable
-private fun DeveloperSubView(
-    settings: LauncherSettings,
-    labOriginSlot: Int,
-    onLabOriginSlotChange: (Int) -> Unit,
-    onUpdateAnimationConfig: (AnimationConfig) -> Unit,
-    onOpenFullscreenSwipeDemo: () -> Unit
-) {
+private fun DeveloperSubView() {
     SubViewScrollContainer {
+        // About Launcher Card with CrystalOS Alpha Banner Artwork
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = SettingsCardBg,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("developer_about_launcher_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                CrystalOsAlphaBanner(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(184.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "About Launcher",
+                            fontFamily = GoogleSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "CrystalOSLauncher · Alpha 5.14v",
+                            fontFamily = GoogleSansTextFamily,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFB3C3D9)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF1E2532),
+                        modifier = Modifier.border(
+                            1.dp,
+                            Color(0xFF8AA4C8).copy(alpha = 0.35f),
+                            RoundedCornerShape(999.dp)
+                        )
+                    ) {
+                        Text(
+                            text = "Alpha 5.14v",
+                            fontFamily = GoogleSansFamily,
+                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFDCE7F7),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // About Developer Card
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -1547,24 +1610,230 @@ private fun DeveloperSubView(
                 }
             }
         }
+    }
+}
 
-        // Animation Lab embedded directly inside Developer section
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = SettingsCardBg,
+@Composable
+private fun CrystalOsAlphaBanner(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF0A0D13),
+                        Color(0xFF040508),
+                        Color(0xFF08080D),
+                        Color(0xFF130E1A)
+                    )
+                )
+            )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            // Soft obsidian ambient glow spots
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF283446).copy(alpha = 0.28f), Color.Transparent),
+                    center = Offset(w * 0.14f, h * 0.18f),
+                    radius = w * 0.42f
+                ),
+                center = Offset(w * 0.14f, h * 0.18f),
+                radius = w * 0.42f
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF2B213D).copy(alpha = 0.24f), Color.Transparent),
+                    center = Offset(w * 0.88f, h * 0.56f),
+                    radius = w * 0.36f
+                ),
+                center = Offset(w * 0.88f, h * 0.56f),
+                radius = w * 0.36f
+            )
+
+            // Primary sculpted dark smoked-glass swirl ribbon sweeping top-left -> bottom-right -> loop back
+            val mainRibbonFill = Path().apply {
+                moveTo(w * 0.08f, -h * 0.06f)
+                cubicTo(w * 0.16f, h * 0.45f, w * 0.46f, h * 0.88f, w * 0.78f, h * 0.72f)
+                cubicTo(w * 0.96f, h * 0.62f, w * 1.03f, h * 0.34f, w * 0.99f, h * 0.18f)
+                cubicTo(w * 0.92f, h * 0.44f, w * 0.72f, h * 0.64f, w * 0.50f, h * 0.54f)
+                cubicTo(w * 0.34f, h * 0.46f, w * 0.22f, h * 0.22f, w * 0.15f, -h * 0.06f)
+                close()
+            }
+            drawPath(
+                path = mainRibbonFill,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF202733).copy(alpha = 0.72f),
+                        Color(0xFF0A0C12).copy(alpha = 0.88f),
+                        Color(0xFF1A202D).copy(alpha = 0.76f)
+                    ),
+                    start = Offset(w * 0.1f, 0f),
+                    end = Offset(w, h)
+                )
+            )
+
+            // Secondary crossing elliptical glass dish in center-right
+            val upperArcRibbon = Path().apply {
+                moveTo(w * 0.34f, h * 0.52f)
+                cubicTo(w * 0.44f, h * 0.24f, w * 0.74f, h * 0.14f, w * 0.97f, h * 0.30f)
+                cubicTo(w * 0.95f, h * 0.48f, w * 0.84f, h * 0.74f, w * 0.54f, h * 0.88f)
+                cubicTo(w * 0.40f, h * 0.94f, w * 0.28f, h * 0.86f, w * 0.22f, h * 0.74f)
+                cubicTo(w * 0.42f, h * 0.82f, w * 0.68f, h * 0.64f, w * 0.82f, h * 0.44f)
+                cubicTo(w * 0.66f, h * 0.30f, w * 0.46f, h * 0.38f, w * 0.34f, h * 0.52f)
+                close()
+            }
+            drawPath(
+                path = upperArcRibbon,
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF262E3D).copy(alpha = 0.56f),
+                        Color(0xFF0B0E14).copy(alpha = 0.82f),
+                        Color(0xFF181D29).copy(alpha = 0.45f)
+                    ),
+                    center = Offset(w * 0.66f, h * 0.52f),
+                    radius = w * 0.48f
+                )
+            )
+
+            // Lower sweeping dark loop curve (bottom-left curl)
+            val lowerLoop = Path().apply {
+                moveTo(w * 0.16f, h * 1.04f)
+                cubicTo(w * 0.28f, h * 0.72f, w * 0.56f, h * 0.68f, w * 0.78f, h * 0.78f)
+                cubicTo(w * 0.90f, h * 0.84f, w * 0.97f, h * 0.96f, w * 1.02f, h * 1.04f)
+                lineTo(w * 0.62f, h * 1.04f)
+                cubicTo(w * 0.52f, h * 0.86f, w * 0.34f, h * 0.86f, w * 0.26f, h * 1.04f)
+                close()
+            }
+            drawPath(
+                path = lowerLoop,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF0E121A).copy(alpha = 0.92f),
+                        Color(0xFF1D2433).copy(alpha = 0.72f),
+                        Color(0xFF090B10).copy(alpha = 0.95f)
+                    ),
+                    start = Offset(w * 0.2f, h * 0.7f),
+                    end = Offset(w * 0.9f, h)
+                )
+            )
+
+            // Crisp specular silver-white rim highlights tracing glass edges
+            val rimOuterLeft = Path().apply {
+                moveTo(w * 0.085f, -h * 0.04f)
+                cubicTo(w * 0.18f, h * 0.48f, w * 0.50f, h * 0.90f, w * 0.86f, h * 0.68f)
+                cubicTo(w * 0.95f, h * 0.62f, w * 1.00f, h * 0.44f, w * 1.01f, h * 0.22f)
+            }
+            drawPath(
+                path = rimOuterLeft,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.58f),
+                        Color(0xFFD6E2F5).copy(alpha = 0.22f),
+                        Color(0xFFE4EEFF).copy(alpha = 0.72f)
+                    )
+                ),
+                style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            val rimInnerCrest = Path().apply {
+                moveTo(w * 0.145f, -h * 0.02f)
+                cubicTo(w * 0.24f, h * 0.34f, w * 0.42f, h * 0.58f, w * 0.68f, h * 0.59f)
+                cubicTo(w * 0.84f, h * 0.60f, w * 0.95f, h * 0.44f, w * 0.99f, h * 0.20f)
+            }
+            drawPath(
+                path = rimInnerCrest,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFC8D7EC).copy(alpha = 0.42f),
+                        Color.White.copy(alpha = 0.15f),
+                        Color(0xFFD6E4FA).copy(alpha = 0.55f)
+                    )
+                ),
+                style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            val rimOvalBowl = Path().apply {
+                moveTo(w * 0.33f, h * 0.53f)
+                cubicTo(w * 0.45f, h * 0.22f, w * 0.76f, h * 0.13f, w * 0.98f, h * 0.29f)
+            }
+            drawPath(
+                path = rimOvalBowl,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFFE3ECFA).copy(alpha = 0.62f),
+                        Color(0xFFC2D2EB).copy(alpha = 0.35f)
+                    )
+                ),
+                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            val rimLowerTail = Path().apply {
+                moveTo(w * 0.18f, h * 1.03f)
+                cubicTo(w * 0.30f, h * 0.72f, w * 0.58f, h * 0.69f, w * 0.82f, h * 0.81f)
+            }
+            drawPath(
+                path = rimLowerTail,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF9EB0CA).copy(alpha = 0.30f),
+                        Color(0xFFE4EEFF).copy(alpha = 0.64f),
+                        Color.Transparent
+                    )
+                ),
+                style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+
+        // Crisp metallic gradient Alpha 5.14v + CrystalOS typography centered-left
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .testTag("developer_embedded_animation_lab")
+                .align(Alignment.CenterStart)
+                .padding(start = 34.dp, end = 24.dp),
+            verticalArrangement = Arrangement.spacedBy((-4).dp)
         ) {
-            AnimationLabBody(
-                config = settings.animationConfig,
-                selectedOriginSlot = labOriginSlot,
-                onSelectedOriginSlotChange = onLabOriginSlotChange,
-                onUpdateConfig = onUpdateAnimationConfig,
-                onOpenFullscreenSwipeDemo = onOpenFullscreenSwipeDemo,
-                embeddedInParentScroll = true,
-                showInlineActionBar = true,
-                modifier = Modifier.padding(16.dp)
+            Text(
+                text = "Alpha 5.14v",
+                style = TextStyle(
+                    fontFamily = GoogleSansFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 36.sp,
+                    letterSpacing = (-0.8).sp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFF6F9FF),
+                            Color(0xFFC8D5E8),
+                            Color(0xFF9FB1CA)
+                        )
+                    ),
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.75f),
+                        offset = Offset(0f, 3f),
+                        blurRadius = 10f
+                    )
+                )
+            )
+            Text(
+                text = "CrystalOS",
+                style = TextStyle(
+                    fontFamily = GoogleSansFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 21.sp,
+                    letterSpacing = 0.2.sp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFB8C6DB),
+                            Color(0xFF8C9BB2)
+                        )
+                    ),
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(0f, 2f),
+                        blurRadius = 8f
+                    )
+                )
             )
         }
     }

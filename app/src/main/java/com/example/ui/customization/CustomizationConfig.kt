@@ -43,7 +43,8 @@ enum class AppFontOption(val displayName: String) {
     SPACE_GROTESK("Space Grotesk"),
     PLAYFAIR("Playfair Serif"),
     JETBRAINS_MONO("JetBrains Mono"),
-    CONDENSED_TALL("iOS Condensed");
+    CONDENSED_TALL("iOS Condensed"),
+    ANTONIO("Antonio");
 
     companion object {
         fun fromName(raw: String?): AppFontOption =
@@ -161,11 +162,34 @@ enum class IconShapeMask(val displayName: String) {
     }
 }
 
+enum class FingerprintIconPreset(val displayName: String) {
+    ORIGINAL("Original"),
+    CLASSIC_BIOMETRIC("Classic Rings"),
+    CONCENTRIC_SONAR("Sonar"),
+    CHINESE_SEAL("Chinese Glyph"),
+    CRYSTAL_PRISM("Crystal"),
+    CYBER_RETICLE("Reticle"),
+    PURE_HALO_RING("Halo Ring"),
+    STARLIGHT_ORB("Starlight"),
+    CUSTOM_PNG("Custom PNG");
+
+    companion object {
+        fun fromName(raw: String?): FingerprintIconPreset =
+            entries.firstOrNull { it.name == raw } ?: ORIGINAL
+    }
+}
+
 enum class FingerprintAnimStyle(val displayName: String) {
     AURORA_WAVE("Aurora Wave"),
+    WHITE_WAVE("White Wave"),
+    SCAN_WHITE("Scan White"),
+    EVERYTHING_WHITE("Everything White"),
+    CHINESE_GLYPH("Chinese Glyph"),
+    HALO_GLOWING("Halo Glowing"),
     CYBER_BEAM("Laser Scan"),
     OPTICAL_PULSE("Optical Ripple"),
-    MINIMAL_HALO("Minimal Halo");
+    MINIMAL_HALO("Minimal Halo"),
+    WATER_DROPLET("Water Droplet");
 
     companion object {
         fun fromName(raw: String?): FingerprintAnimStyle =
@@ -623,6 +647,8 @@ data class CustomizationConfig(
     val lockPersonalNote: String = "",
     val lockLeftShortcut: LockCornerShortcut = LockCornerShortcut.FLASHLIGHT,
     val lockRightShortcut: LockCornerShortcut = LockCornerShortcut.CAMERA,
+    val lockLeftShortcutSizeDp: Float = 48f,
+    val lockRightShortcutSizeDp: Float = 48f,
     val aodEnabled: Boolean = true,
     val aodStyle: AodClockStyle = AodClockStyle.MINIMAL_CLOCK,
     val aodBrightness: Float = 0.04f,
@@ -635,9 +661,11 @@ data class CustomizationConfig(
     val aodWallpaperShape: AodWallpaperShape = AodWallpaperShape.CIRCLE,
     val aodShiftBurnIn: Boolean = true,
     val aodMonogramText: String = "CRYSTAL",
+    val fingerprintIconPreset: FingerprintIconPreset = FingerprintIconPreset.ORIGINAL,
     val fingerprintAnimStyle: FingerprintAnimStyle = FingerprintAnimStyle.AURORA_WAVE,
     val fingerprintCustomImagePath: String = "",
     val fingerprintCustomText: String = "",
+    val fingerprintCustomGlyph: String = "印",
     val lockPasswordEnabled: Boolean = false,
     val lockPasswordHash: String = "",
     val lockPasswordIsNumeric: Boolean = true,
@@ -765,6 +793,8 @@ data class CustomizationConfig(
             put("lockPersonalNote", lockPersonalNote)
             put("lockLeftShortcut", lockLeftShortcut.name)
             put("lockRightShortcut", lockRightShortcut.name)
+            put("lockLeftShortcutSizeDp", lockLeftShortcutSizeDp.toDouble())
+            put("lockRightShortcutSizeDp", lockRightShortcutSizeDp.toDouble())
             put("aodEnabled", aodEnabled)
             put("aodStyle", aodStyle.name)
             put("aodBrightness", aodBrightness.toDouble())
@@ -777,8 +807,10 @@ data class CustomizationConfig(
             put("aodWallpaperShape", aodWallpaperShape.name)
             put("aodShiftBurnIn", aodShiftBurnIn)
             put("aodMonogramText", aodMonogramText)
+            put("fingerprintIconPreset", fingerprintIconPreset.name)
             put("fingerprintAnimStyle", fingerprintAnimStyle.name)
             put("fingerprintCustomText", fingerprintCustomText)
+            put("fingerprintCustomGlyph", fingerprintCustomGlyph)
             put("screenCornerDp", screenCornerDp.toDouble())
             put("doubleTapOpensBuiltInAod", doubleTapOpensBuiltInAod)
             put("realScreenOffAutoAod", realScreenOffAutoAod)
@@ -866,6 +898,8 @@ data class CustomizationConfig(
                     lockPersonalNote = obj.optString("lockPersonalNote", "").take(64),
                     lockLeftShortcut = LockCornerShortcut.fromName(obj.optString("lockLeftShortcut")),
                     lockRightShortcut = LockCornerShortcut.fromName(obj.optString("lockRightShortcut")),
+                    lockLeftShortcutSizeDp = obj.optDouble("lockLeftShortcutSizeDp", 48.0).toFloat().coerceIn(36f, 76f),
+                    lockRightShortcutSizeDp = obj.optDouble("lockRightShortcutSizeDp", 48.0).toFloat().coerceIn(36f, 76f),
                     aodEnabled = obj.optBoolean("aodEnabled", true),
                     aodStyle = AodClockStyle.fromName(obj.optString("aodStyle")),
                     aodBrightness = obj.optDouble("aodBrightness", 0.04).toFloat().coerceIn(0.01f, 0.45f),
@@ -878,9 +912,11 @@ data class CustomizationConfig(
                     aodWallpaperShape = AodWallpaperShape.fromName(obj.optString("aodWallpaperShape")),
                     aodShiftBurnIn = obj.optBoolean("aodShiftBurnIn", true),
                     aodMonogramText = obj.optString("aodMonogramText", "CRYSTAL").take(12),
+                    fingerprintIconPreset = FingerprintIconPreset.fromName(obj.optString("fingerprintIconPreset")),
                     fingerprintAnimStyle = FingerprintAnimStyle.fromName(obj.optString("fingerprintAnimStyle")),
                     fingerprintCustomImagePath = preserveFingerprintPath,
                     fingerprintCustomText = obj.optString("fingerprintCustomText", "").take(28),
+                    fingerprintCustomGlyph = obj.optString("fingerprintCustomGlyph", "印").take(4).ifBlank { "印" },
                     screenCornerDp = obj.optDouble("screenCornerDp", 28.0).toFloat().coerceIn(0f, 44f),
                     doubleTapOpensBuiltInAod = obj.optBoolean("doubleTapOpensBuiltInAod", true),
                     realScreenOffAutoAod = obj.optBoolean("realScreenOffAutoAod", true),
@@ -1086,10 +1122,10 @@ data class LockCardProfile(
                 lockCustomPhotoUri = "",
                 lockUseSystemWallpaper = false,
                 lockClockStyle = LockClockStyle.IOS_LONG,
-                lockClockFont = AppFontOption.CONDENSED_TALL,
+                lockClockFont = AppFontOption.ANTONIO,
                 lockClockColorHex = 0xFFFFFFFFL,
-                lockClockWidthScale = 0.94f,
-                lockClockHeightScale = 1.50f,
+                lockClockWidthScale = 1.0f,
+                lockClockHeightScale = 1.0f,
                 lockClockWeight = 700,
                 lockClockOpacity = 0.96f,
                 lockShowTimeZoneLabel = true,

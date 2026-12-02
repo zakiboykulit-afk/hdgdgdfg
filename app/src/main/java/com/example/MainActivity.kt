@@ -43,6 +43,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -96,6 +97,7 @@ import com.example.ui.components.FolderViewerModal
 import com.example.ui.components.HomeAsteroidParticleCanvas
 import com.example.ui.components.HomeContextMenuSheet
 import com.example.ui.components.HomeWorkspace
+import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.LockScreenAndAodView
 import com.example.ui.components.MountainSuperWallpaperLayer
 import com.example.ui.components.StudioTab
@@ -103,6 +105,7 @@ import com.example.ui.components.WidgetPickerSheet
 import com.example.ui.components.rememberDecodedPhotoBitmap
 import com.example.ui.components.rememberDeviceTiltState
 import com.example.ui.components.rememberDrawableWallpaperBitmap
+import com.example.ui.components.rememberRecordedLiquidGlassBackdrop
 import com.example.ui.components.rememberSystemWallpaperBitmap
 import com.example.ui.customization.SuperWallpaperPreset
 import com.example.ui.screens.LauncherSettingsScreen
@@ -676,7 +679,11 @@ class MainActivity : ComponentActivity() {
                     uiState.settings.wallpaperScrimAlpha
                 }
                 val deviceTiltState = if (isSuperWallpaper) rememberDeviceTiltState() else null
+                val (liquidBackdropState, liquidBackdropModifier) = rememberRecordedLiquidGlassBackdrop(
+                    enabled = !isTransparentSysWallpaper
+                )
 
+                CompositionLocalProvider(LocalLiquidGlassBackdrop provides liquidBackdropState) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
@@ -686,105 +693,111 @@ class MainActivity : ComponentActivity() {
                     val effectiveGridZoom = animConfig.effectiveGridZoom()
                     val effectiveWallpaperScale = animConfig.effectiveWallpaperScale()
 
-                    if (!isTransparentSysWallpaper) {
-                        androidx.compose.foundation.layout.Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black)
-                        )
-                    }
-
-                    if (isSuperWallpaper) {
-                        MountainSuperWallpaperLayer(
-                            preset = customization.superWallpaper,
-                            timeMood = customization.superWallpaperTimeMood,
-                            isShowingLockOrAod = showLockAodScreen,
-                            wallpaperTargetScale = effectiveWallpaperScale,
-                            aodWallpaperShrink = customization.aodWallpaperShrink,
-                            aodWallpaperShape = customization.aodWallpaperShape,
-                            aodPortalSizeFraction = customization.aodPortalSizeFraction,
-                            screenCornerDp = customization.screenCornerDp,
-                            moonQualityMode = customization.moonQualityMode,
-                            wakeProgressProvider = { lockWakeProgressState.floatValue },
-                            aodVisibilityProvider = { lockAodVisibilityState.floatValue },
-                            lockDragFractionProvider = { lockDragFractionState.floatValue },
-                            unlockFlyProgressProvider = { unlockFlyProgress.value },
-                            homePageProgressProvider = {
-                                (pagerState.currentPage % rawPageCount).toFloat() + pagerState.currentPageOffsetFraction
-                            },
-                            drawerProgressProvider = { drawerProgress.value },
-                            appLaunchProgressProvider = { transitionController.progress.value },
-                            burnShiftXProvider = { lockBurnXState.intValue },
-                            burnShiftYProvider = { lockBurnYState.intValue },
-                            tiltProvider = deviceTiltState?.let { s -> { s.value } }
-                        )
-                    } else if (isTransparentSysWallpaper) {
-                        // Window background & FLAG_SHOW_WALLPAPER directly reveal the Android system wallpaper without a second image
-                    } else if (homeBackdropBmp != null) {
-                        Image(
-                            bitmap = homeBackdropBmp,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val tp = transitionController.progress.value.coerceIn(0f, 1f)
-                                    val dp = drawerProgress.value.coerceIn(0f, 1f)
-                                    val fp = folderProgress.value.coerceIn(0f, 1f)
-                                    val zoomScale = lerp(
-                                        1f,
-                                        effectiveWallpaperScale.coerceIn(0.85f, 1.35f),
-                                        tp
-                                    ) + (dp * 0.05f) + (fp * 0.06f) + (if (isEditMode) 0.03f else 0f)
-                                    scaleX = zoomScale
-                                    scaleY = zoomScale
-                                    val pagePan = (((pagerState.currentPage % rawPageCount).toFloat() + pagerState.currentPageOffsetFraction - 0.5f)
-                                        .coerceIn(-1.5f, 3.5f) * -18f)
-                                    translationX = pagePan
-                                }
-                        )
-                    } else {
-                        androidx.compose.foundation.layout.Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val tp = transitionController.progress.value.coerceIn(0f, 1f)
-                                    val dp = drawerProgress.value.coerceIn(0f, 1f)
-                                    val fp = folderProgress.value.coerceIn(0f, 1f)
-                                    val zoomScale = lerp(
-                                        1f,
-                                        effectiveWallpaperScale.coerceIn(0.85f, 1.35f),
-                                        tp
-                                    ) + (dp * 0.05f) + (fp * 0.06f) + (if (isEditMode) 0.03f else 0f)
-                                    scaleX = zoomScale
-                                    scaleY = zoomScale
-                                }
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f),
-                                            Color(0xFF0E141C)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-
-                    // Combined hardware-composited wallpaper scrim + drawer/launch dim veil (zero FBO blur overhead)
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                val wsAlpha = lockWorkspaceAlphaState.value
-                                val tp = transitionController.progress.value.coerceIn(0f, 1f)
-                                val dp = drawerProgress.value.coerceIn(0f, 1f)
-                                val fp = folderProgress.value.coerceIn(0f, 1f)
-                                val focusDim = max(tp * 0.28f, max(dp * 0.24f, fp * 0.16f))
-                                alpha = (baseScrimAlpha * wsAlpha + focusDim * wsAlpha).coerceIn(0f, 0.78f)
-                            }
-                            .background(Color.Black)
-                    )
+                            .then(liquidBackdropModifier)
+                    ) {
+                        if (!isTransparentSysWallpaper) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black)
+                            )
+                        }
+
+                        if (isSuperWallpaper) {
+                            MountainSuperWallpaperLayer(
+                                preset = customization.superWallpaper,
+                                timeMood = customization.superWallpaperTimeMood,
+                                isShowingLockOrAod = showLockAodScreen,
+                                wallpaperTargetScale = effectiveWallpaperScale,
+                                aodWallpaperShrink = customization.aodWallpaperShrink,
+                                aodWallpaperShape = customization.aodWallpaperShape,
+                                aodPortalSizeFraction = customization.aodPortalSizeFraction,
+                                screenCornerDp = customization.screenCornerDp,
+                                moonQualityMode = customization.moonQualityMode,
+                                wakeProgressProvider = { lockWakeProgressState.floatValue },
+                                aodVisibilityProvider = { lockAodVisibilityState.floatValue },
+                                lockDragFractionProvider = { lockDragFractionState.floatValue },
+                                unlockFlyProgressProvider = { unlockFlyProgress.value },
+                                homePageProgressProvider = {
+                                    (pagerState.currentPage % rawPageCount).toFloat() + pagerState.currentPageOffsetFraction
+                                },
+                                drawerProgressProvider = { drawerProgress.value },
+                                appLaunchProgressProvider = { transitionController.progress.value },
+                                burnShiftXProvider = { lockBurnXState.intValue },
+                                burnShiftYProvider = { lockBurnYState.intValue },
+                                tiltProvider = deviceTiltState?.let { s -> { s.value } }
+                            )
+                        } else if (isTransparentSysWallpaper) {
+                            // Window background & FLAG_SHOW_WALLPAPER directly reveal the Android system wallpaper without a second image
+                        } else if (homeBackdropBmp != null) {
+                            Image(
+                                bitmap = homeBackdropBmp,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val tp = transitionController.progress.value.coerceIn(0f, 1f)
+                                        val dp = drawerProgress.value.coerceIn(0f, 1f)
+                                        val fp = folderProgress.value.coerceIn(0f, 1f)
+                                        val zoomScale = lerp(
+                                            1f,
+                                            effectiveWallpaperScale.coerceIn(0.85f, 1.35f),
+                                            tp
+                                        ) + (dp * 0.05f) + (fp * 0.06f) + (if (isEditMode) 0.03f else 0f)
+                                        scaleX = zoomScale
+                                        scaleY = zoomScale
+                                        val pagePan = (((pagerState.currentPage % rawPageCount).toFloat() + pagerState.currentPageOffsetFraction - 0.5f)
+                                            .coerceIn(-1.5f, 3.5f) * -18f)
+                                        translationX = pagePan
+                                    }
+                            )
+                        } else {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val tp = transitionController.progress.value.coerceIn(0f, 1f)
+                                        val dp = drawerProgress.value.coerceIn(0f, 1f)
+                                        val fp = folderProgress.value.coerceIn(0f, 1f)
+                                        val zoomScale = lerp(
+                                            1f,
+                                            effectiveWallpaperScale.coerceIn(0.85f, 1.35f),
+                                            tp
+                                        ) + (dp * 0.05f) + (fp * 0.06f) + (if (isEditMode) 0.03f else 0f)
+                                        scaleX = zoomScale
+                                        scaleY = zoomScale
+                                    }
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f),
+                                                Color(0xFF0E141C)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+
+                        // Combined hardware-composited wallpaper scrim + drawer/launch dim veil (zero FBO blur overhead)
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val wsAlpha = lockWorkspaceAlphaState.value
+                                    val tp = transitionController.progress.value.coerceIn(0f, 1f)
+                                    val dp = drawerProgress.value.coerceIn(0f, 1f)
+                                    val fp = folderProgress.value.coerceIn(0f, 1f)
+                                    val focusDim = max(tp * 0.28f, max(dp * 0.24f, fp * 0.16f))
+                                    alpha = (baseScrimAlpha * wsAlpha + focusDim * wsAlpha).coerceIn(0f, 0.78f)
+                                }
+                                .background(Color.Black)
+                        )
+                    }
 
                     // Canvas 3D Asteroid Particle System rendered strictly on the Home Screen, driven by tilt sensors
                     if (!showLockAodScreen && isSuperWallpaper &&
@@ -1573,6 +1586,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
                 }
             }
         }

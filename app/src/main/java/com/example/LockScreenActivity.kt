@@ -16,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -29,9 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.prefs.LauncherPreferences
 import com.example.data.prefs.LauncherSettings
+import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.LockScreenAndAodView
 import com.example.ui.components.MountainSuperWallpaperLayer
 import com.example.ui.components.rememberDeviceTiltState
+import com.example.ui.components.rememberRecordedLiquidGlassBackdrop
 import com.example.ui.customization.SuperWallpaperPreset
 import com.example.ui.theme.FolioHomeTheme
 import kotlinx.coroutines.launch
@@ -95,7 +98,9 @@ class LockScreenActivity : ComponentActivity() {
                     val superBurnXState = remember { mutableIntStateOf(0) }
                     val superBurnYState = remember { mutableIntStateOf(0) }
                     val tiltState = if (useSuperWallpaper) rememberDeviceTiltState() else null
+                    val (backdropState, backdropModifier) = rememberRecordedLiquidGlassBackdrop(enabled = useSuperWallpaper)
 
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdropState) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -108,26 +113,28 @@ class LockScreenActivity : ComponentActivity() {
                             )
                     ) {
                         if (useSuperWallpaper) {
-                            MountainSuperWallpaperLayer(
-                                preset = customization.superWallpaper,
-                                timeMood = customization.superWallpaperTimeMood,
-                                isShowingLockOrAod = true,
-                                burnShiftXProvider = { superBurnXState.intValue },
-                                burnShiftYProvider = { superBurnYState.intValue },
-                                wakeProgressProvider = { superWakeState.floatValue },
-                                aodVisibilityProvider = { superAodVisState.floatValue },
-                                lockDragFractionProvider = { superDragState.floatValue },
-                                unlockFlyProgress = 0f,
-                                homePageProgress = 0f,
-                                drawerProgress = 0f,
-                                appLaunchProgress = 0f,
-                                aodWallpaperShrink = customization.aodWallpaperShrink,
-                                aodWallpaperShape = customization.aodWallpaperShape,
-                                aodPortalSizeFraction = customization.aodPortalSizeFraction,
-                                screenCornerDp = customization.screenCornerDp,
-                                moonQualityMode = customization.moonQualityMode,
-                                tiltProvider = tiltState?.let { s -> { s.value } }
-                            )
+                            Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
+                                MountainSuperWallpaperLayer(
+                                    preset = customization.superWallpaper,
+                                    timeMood = customization.superWallpaperTimeMood,
+                                    isShowingLockOrAod = true,
+                                    burnShiftXProvider = { superBurnXState.intValue },
+                                    burnShiftYProvider = { superBurnYState.intValue },
+                                    wakeProgressProvider = { superWakeState.floatValue },
+                                    aodVisibilityProvider = { superAodVisState.floatValue },
+                                    lockDragFractionProvider = { superDragState.floatValue },
+                                    unlockFlyProgress = 0f,
+                                    homePageProgress = 0f,
+                                    drawerProgress = 0f,
+                                    appLaunchProgress = 0f,
+                                    aodWallpaperShrink = customization.aodWallpaperShrink,
+                                    aodWallpaperShape = customization.aodWallpaperShape,
+                                    aodPortalSizeFraction = customization.aodPortalSizeFraction,
+                                    screenCornerDp = customization.screenCornerDp,
+                                    moonQualityMode = customization.moonQualityMode,
+                                    tiltProvider = tiltState?.let { s -> { s.value } }
+                                )
+                            }
                         }
                         LockScreenAndAodView(
                             config = customization,
@@ -149,6 +156,7 @@ class LockScreenActivity : ComponentActivity() {
                             onUnlockToHome = { _ -> dismissKeyguardAndFinish(openStudio = false) },
                             onOpenStudio = { dismissKeyguardAndFinish(openStudio = true) }
                         )
+                    }
                     }
                 }
             }

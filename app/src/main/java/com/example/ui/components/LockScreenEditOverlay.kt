@@ -8,8 +8,19 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,11 +30,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,11 +61,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Layers
@@ -91,24 +109,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.ui.customization.AodClockStyle
 import com.example.ui.customization.AppFontOption
 import com.example.ui.customization.CustomizationConfig
+import com.example.ui.customization.FingerprintAnimStyle
+import com.example.ui.customization.FingerprintIconPreset
 import com.example.ui.customization.LockCardProfile
 import com.example.ui.customization.LockClockStyle
 import com.example.ui.customization.LockCornerShortcut
@@ -123,8 +144,10 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.fontFamilyFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private enum class LockEditorPanel {
@@ -133,6 +156,7 @@ private enum class LockEditorPanel {
     CLOCK,
     WALLPAPER,
     WIDGETS,
+    FINGERPRINT,
     SHORTCUT_LEFT,
     SHORTCUT_RIGHT,
     MORE
@@ -163,6 +187,7 @@ fun LockScreenEditOverlay(
     nowMillis: Long,
     batteryPct: Int,
     isCharging: Boolean,
+    nextAlarmText: String? = null,
     activeWallpaperBitmap: ImageBitmap?,
     onUpdateConfig: (CustomizationConfig) -> Unit,
     onPickCustomPhoto: () -> Unit,
@@ -177,6 +202,60 @@ fun LockScreenEditOverlay(
     var draft by remember { mutableStateOf(config) }
     var activePanel by remember { mutableStateOf(LockEditorPanel.NONE) }
     var isDraggingResize by remember { mutableStateOf(false) }
+
+    // Fingerprint live hold/preview state inside edit mode
+    val fpAsset = rememberFingerprintAsset(draft.fingerprintCustomImagePath)
+    val fpPreviewPress = remember { Animatable(0f) }
+    val fpWaveRadius = remember { Animatable(0f) }
+    val fpWaveAmp = remember { Animatable(0f) }
+    var fpSensorCenter by remember { mutableStateOf(Offset.Zero) }
+    var showFpRipplePreview by remember { mutableStateOf(false) }
+    val infTransition = rememberInfiniteTransition(label = "lockEditFpScan")
+    val fpScanPhase by infTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1250, easing = LinearEasing), RepeatMode.Restart),
+        label = "lockEditFpScanPhase"
+    )
+
+    val pickFpPngLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val outFile = File(context.filesDir, "custom_fingerprint_${System.currentTimeMillis()}.png")
+                context.filesDir.listFiles { _, name -> name.startsWith("custom_fingerprint_") }
+                    ?.forEach { if (it.absolutePath != outFile.absolutePath) it.delete() }
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                val updated = draft.copy(
+                    fingerprintCustomImagePath = outFile.absolutePath,
+                    fingerprintIconPreset = FingerprintIconPreset.CUSTOM_PNG
+                )
+                draft = updated
+                onUpdateConfig(updated)
+            }
+        }
+    }
+
+    fun triggerFingerprintPreviewBurst() {
+        showFpRipplePreview = true
+        scope.launch {
+            fpWaveRadius.snapTo(48f)
+            fpWaveAmp.snapTo(0.95f)
+            fpPreviewPress.snapTo(0.92f)
+            launch {
+                fpWaveRadius.animateTo(
+                    targetValue = 720f,
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                )
+            }
+            fpPreviewPress.animateTo(0f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
+            fpWaveAmp.animateTo(0f, tween(durationMillis = 260))
+            showFpRipplePreview = false
+        }
+    }
 
     // Keep external photo-picker results synced into local draft without clobbering active edits
     LaunchedEffect(config.lockCustomPhotoUri) {
@@ -225,246 +304,463 @@ fun LockScreenEditOverlay(
     }
 
     val focusBorderColor = Color(0xFF8CD3FF)
-    val idleBorderColor = Color.White.copy(alpha = 0.56f)
+    val idleBorderColor = Color.White.copy(alpha = 0.52f)
+    val isLunarClock = draft.lockClockStyle == LockClockStyle.LUNAR_MINIMAL
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .testTag("lock_edit_overlay")
     ) {
-        // Subtle vignette so outline frames remain crisp over bright wallpapers
+        // Subtle vignette strictly around edges so lock styling stays 1:1 with live lock screen
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.22f),
+                            Color.Black.copy(alpha = 0.14f),
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.34f)
+                            Color.Black.copy(alpha = 0.18f)
                         )
                     )
                 )
         )
 
-        Column(
+        // 1:1 Lock Screen Layout Replica (exact same padding & clock top position as LockScreenAndAodView)
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 24.dp, vertical = 22.dp)
         ) {
-            // 1. Top Cancel / Done Frosted Action Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = { cancelAndExit() },
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.36f),
-                    modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape)
-                        .testTag("lock_edit_cancel_button")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = appStrings.cancelButton,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                    }
-                }
+            val lockTopY = if (isLunarClock) 46.dp else 54.dp
 
-                Surface(
-                    onClick = { saveAndExit() },
-                    shape = CircleShape,
-                    color = Color(0xFF4CA8FF).copy(alpha = 0.90f),
-                    modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
-                        .testTag("lock_edit_done_button")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = appStrings.setLockButton,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 2. Interactive Top Date Pill Outline (Tap to choose Date Format)
-            val isDateActive = activePanel == LockEditorPanel.DATE
-            Box(
-                contentAlignment = Alignment.Center,
+            // A. Shared Top Clock + Real Widgets Column (1:1 alignment & spacing)
+            Column(
+                horizontalAlignment = if (isLunarClock) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = if (isDateActive) 0.16f else 0.07f))
-                    .border(
-                        width = if (isDateActive) 1.6.dp else 1.dp,
-                        color = if (isDateActive) focusBorderColor else idleBorderColor,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .clickable {
-                        activePanel = if (activePanel == LockEditorPanel.DATE) LockEditorPanel.NONE else LockEditorPanel.DATE
-                    }
-                    .padding(horizontal = 16.dp, vertical = 7.dp)
-                    .testTag("lock_edit_date_pill")
+                    .align(if (isLunarClock) Alignment.TopStart else Alignment.TopCenter)
+                    .padding(top = lockTopY)
             ) {
-                Text(
-                    text = activeDateLabel,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = fontFamilyFor(draft.lockClockFont),
-                        fontWeight = FontWeight.Medium,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.45f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 6f
-                        )
-                    ),
-                    color = Color(draft.lockClockColorHex).copy(alpha = draft.lockClockOpacity.coerceIn(0.60f, 1f)),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 3. Interactive Clock Frame with Bottom-Right Curved Resize Handle
-            val isClockActive = activePanel == LockEditorPanel.CLOCK || isDraggingResize
-            val latestDraft by rememberUpdatedState(draft)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White.copy(alpha = if (isClockActive) 0.10f else 0.03f))
-                    .border(
-                        width = if (isClockActive) 1.8.dp else 1.2.dp,
-                        color = if (isClockActive) focusBorderColor else idleBorderColor,
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .clickable {
-                        activePanel = if (activePanel == LockEditorPanel.CLOCK) LockEditorPanel.NONE else LockEditorPanel.CLOCK
-                    }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("lock_edit_clock_box")
-            ) {
-                LockClockDisplay(
-                    config = draft,
-                    nowMillis = nowMillis,
-                    isAmbient = false,
-                    scaleMultiplier = 1f,
-                    ambientFraction = 0f,
-                    batteryPct = batteryPct,
-                    isCharging = isCharging,
-                    showDate = false
-                )
-
-                // Live dimension indicator when dragging resize handle
-                if (isDraggingResize) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.72f),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(4.dp)
-                    ) {
-                        Text(
-                            text = "${String.format("%.2f", draft.lockClockWidthScale)}× · ${String.format("%.2f", draft.lockClockHeightScale)}×",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                // Bottom-right curved iOS-style corner resize handle (keyed on Unit so gesture never resets mid-drag!)
+                val isClockActive = activePanel == LockEditorPanel.CLOCK || isDraggingResize
+                val latestDraft by rememberUpdatedState(draft)
                 Box(
-                    contentAlignment = Alignment.BottomEnd,
+                    contentAlignment = if (isLunarClock) Alignment.TopStart else Alignment.Center,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 12.dp, y = 10.dp)
-                        .size(52.dp)
-                        .testTag("lock_edit_clock_resize_handle")
-                        .pointerInput(Unit) {
-                            var w = latestDraft.lockClockWidthScale
-                            var h = latestDraft.lockClockHeightScale
-                            var s = latestDraft.lockClockSizeScale
-                            detectDragGestures(
-                                onDragStart = {
-                                    hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                    isDraggingResize = true
-                                    w = latestDraft.lockClockWidthScale
-                                    h = latestDraft.lockClockHeightScale
-                                    s = latestDraft.lockClockSizeScale
-                                },
-                                onDragEnd = { isDraggingResize = false },
-                                onDragCancel = { isDraggingResize = false },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    w = (w + dragAmount.x / 220f).coerceIn(0.55f, 1.65f)
-                                    h = (h + dragAmount.y / 170f).coerceIn(0.70f, 2.50f)
-                                    s = (s + (dragAmount.x + dragAmount.y) / 480f).coerceIn(0.72f, 1.45f)
-                                    applyDraft(
-                                        latestDraft.copy(
-                                            lockClockWidthScale = w,
-                                            lockClockHeightScale = h,
-                                            lockClockSizeScale = s
-                                        )
-                                    )
-                                }
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = if (isClockActive) 0.08f else 0.02f))
+                        .border(
+                            width = if (isClockActive) 1.8.dp else 1.dp,
+                            color = if (isClockActive) focusBorderColor else idleBorderColor,
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        .clickable {
+                            activePanel = if (activePanel == LockEditorPanel.CLOCK) LockEditorPanel.NONE else LockEditorPanel.CLOCK
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("lock_edit_clock_box")
+                ) {
+                    LockClockDisplay(
+                        config = draft,
+                        nowMillis = nowMillis,
+                        isAmbient = false,
+                        scaleMultiplier = 1f,
+                        ambientFraction = 0f,
+                        batteryPct = batteryPct,
+                        isCharging = isCharging,
+                        showDate = true
+                    )
+
+                    if (isDraggingResize) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(4.dp)
+                        ) {
+                            Text(
+                                text = "${String.format("%.2f", draft.lockClockSizeScale)}×",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                ) {
-                    Canvas(modifier = Modifier.size(34.dp).padding(4.dp)) {
-                        drawArc(
-                            color = if (isDraggingResize) Color.White else Color(0xFF7AD7FF),
-                            startAngle = 0f,
-                            sweepAngle = 90f,
-                            useCenter = false,
-                            topLeft = Offset(0f, 0f),
-                            size = Size(size.width, size.height),
-                            style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                    }
+
+                    // Bottom-right curved resize handle adjusts uniform clock size (no glyph distortion)
+                    Box(
+                        contentAlignment = Alignment.BottomEnd,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 8.dp, y = 8.dp)
+                            .size(48.dp)
+                            .testTag("lock_edit_clock_resize_handle")
+                            .pointerInput(Unit) {
+                                var s = latestDraft.lockClockSizeScale
+                                detectDragGestures(
+                                    onDragStart = {
+                                        hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        isDraggingResize = true
+                                        s = latestDraft.lockClockSizeScale
+                                    },
+                                    onDragEnd = { isDraggingResize = false },
+                                    onDragCancel = { isDraggingResize = false },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        s = (s + (dragAmount.x + dragAmount.y) / 360f).coerceIn(0.65f, 1.60f)
+                                        applyDraft(latestDraft.copy(lockClockSizeScale = s))
+                                    }
+                                )
+                            }
+                    ) {
+                        Canvas(modifier = Modifier.size(30.dp).padding(4.dp)) {
+                            drawArc(
+                                color = if (isDraggingResize) Color.White else Color(0xFF7AD7FF),
+                                startAngle = 0f,
+                                sweepAngle = 90f,
+                                useCenter = false,
+                                topLeft = Offset(0f, 0f),
+                                size = Size(size.width, size.height),
+                                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                }
+
+                // Real Telemetry Widgets Column (1:1 match with LockScreenAndAodView)
+                val isWidgetsActive = activePanel == LockEditorPanel.WIDGETS
+                Column(
+                    horizontalAlignment = if (isLunarClock) Alignment.Start else Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(
+                            width = if (isWidgetsActive) 1.6.dp else 1.dp,
+                            color = if (isWidgetsActive) focusBorderColor else idleBorderColor,
+                            shape = RoundedCornerShape(18.dp)
                         )
+                        .clickable {
+                            activePanel = if (activePanel == LockEditorPanel.WIDGETS) LockEditorPanel.NONE else LockEditorPanel.WIDGETS
+                        }
+                        .padding(6.dp)
+                        .testTag("lock_edit_widgets_tray")
+                ) {
+                    val hasAnyWidgetContent = draft.lockFocusLabel.isNotBlank() ||
+                        draft.lockWidgetsEnabled ||
+                        draft.lockPersonalNote.isNotBlank()
+
+                    if (!hasAnyWidgetContent) {
+                        LiquidGlassSurface(
+                            liquidGlass = draft.liquidGlass,
+                            shape = CircleShape,
+                            baseTintColor = Color(0xFFF6FAFF)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text("Add Lock Widgets", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            }
+                        }
+                    } else {
+                        if (draft.lockFocusLabel.isNotBlank()) {
+                            LockTelemetryPill(
+                                icon = Icons.Outlined.Tune,
+                                text = draft.lockFocusLabel,
+                                liquidGlass = draft.liquidGlass
+                            )
+                        }
+                        if (draft.lockWidgetsEnabled) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (draft.lockShowWeatherRingWidget) {
+                                    LockWeatherActivityWidgetChip(
+                                        batteryPct = batteryPct,
+                                        accentColor = Color(draft.aodAccentColorHex),
+                                        liquidGlass = draft.liquidGlass
+                                    )
+                                }
+                                LockTelemetryPill(
+                                    icon = if (isCharging) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd,
+                                    text = "$batteryPct%",
+                                    liquidGlass = draft.liquidGlass
+                                )
+                                if (nextAlarmText != null) {
+                                    LockTelemetryPill(
+                                        icon = Icons.Outlined.Alarm,
+                                        text = nextAlarmText,
+                                        liquidGlass = draft.liquidGlass
+                                    )
+                                }
+                            }
+                        }
+                        if (draft.lockPersonalNote.isNotBlank()) {
+                            LiquidGlassSurface(
+                                liquidGlass = draft.liquidGlass,
+                                shape = RoundedCornerShape(16.dp),
+                                baseTintColor = Color(0xFFF6FAFF)
+                            ) {
+                                Text(
+                                    text = draft.lockPersonalNote,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = if (isLunarClock) TextAlign.Start else TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // 4. Middle Floating Wallpaper Thumbnail + Depth & More Row
-            Row(
+            // B. Bottom Area: 1:1 Fingerprint Sensor (Tap/Hold to customize) + Customizable Bottom Shortcuts
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .align(Alignment.BottomCenter),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val isFpActive = activePanel == LockEditorPanel.FINGERPRINT
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(92.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = if (isFpActive) 2.dp else 1.2.dp,
+                            color = if (isFpActive) focusBorderColor else Color.White.copy(alpha = 0.42f),
+                            shape = CircleShape
+                        )
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            fpSensorCenter = Offset(
+                                pos.x + coords.size.width / 2f,
+                                pos.y + coords.size.height / 2f
+                            )
+                        }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                showFpRipplePreview = true
+                                val animJob = scope.launch {
+                                    fpWaveRadius.snapTo(42f)
+                                    fpWaveAmp.snapTo(0.85f)
+                                    launch {
+                                        fpWaveRadius.animateTo(
+                                            targetValue = 680f,
+                                            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                                        )
+                                    }
+                                    fpPreviewPress.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = tween(durationMillis = 440, easing = LinearEasing)
+                                    )
+                                }
+                                val up = waitForUpOrCancellation()
+                                up?.consume()
+                                animJob.cancel()
+                                activePanel = LockEditorPanel.FINGERPRINT
+                                scope.launch {
+                                    launch { fpPreviewPress.animateTo(0f, tween(300, easing = FastOutSlowInEasing)) }
+                                    launch { fpWaveAmp.animateTo(0f, tween(280)) }
+                                    kotlinx.coroutines.delay(300)
+                                    showFpRipplePreview = false
+                                }
+                            }
+                        }
+                        .testTag("lock_edit_fingerprint_sensor")
+                ) {
+                    BiometricFingerprintVisual(
+                        style = draft.fingerprintAnimStyle,
+                        iconPreset = draft.fingerprintIconPreset,
+                        customGlyph = draft.fingerprintCustomGlyph,
+                        fingerprintBitmap = fpAsset.bitmap,
+                        originalBitmap = fpAsset.originalBitmap,
+                        isCustomPng = fpAsset.isCustomPng,
+                        customText = draft.fingerprintCustomText,
+                        pressProgress = 0f,
+                        scanPhase = 0f,
+                        wakeProgress = 1f,
+                        isAmbient = false,
+                        accentColor = Color(draft.aodAccentColorHex),
+                        pressProgressProvider = { fpPreviewPress.value },
+                        scanPhaseProvider = { fpScanPhase }
+                    )
+                }
+
+                if (draft.fingerprintCustomText.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = draft.fingerprintCustomText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShortcutEditableSlot(
+                        shortcut = draft.lockLeftShortcut,
+                        buttonSizeDp = draft.lockLeftShortcutSizeDp,
+                        liquidGlass = draft.liquidGlass,
+                        isSelected = activePanel == LockEditorPanel.SHORTCUT_LEFT,
+                        testTag = "lock_edit_left_shortcut",
+                        onClickSlot = {
+                            activePanel = if (activePanel == LockEditorPanel.SHORTCUT_LEFT) {
+                                LockEditorPanel.NONE
+                            } else {
+                                LockEditorPanel.SHORTCUT_LEFT
+                            }
+                        },
+                        onClearSlot = {
+                            applyDraft(draft.copy(lockLeftShortcut = LockCornerShortcut.NONE))
+                        }
+                    )
+
+                    Text(
+                        text = appStrings.tapAnyItemHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .background(Color.Black.copy(alpha = 0.24f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+
+                    ShortcutEditableSlot(
+                        shortcut = draft.lockRightShortcut,
+                        buttonSizeDp = draft.lockRightShortcutSizeDp,
+                        liquidGlass = draft.liquidGlass,
+                        isSelected = activePanel == LockEditorPanel.SHORTCUT_RIGHT,
+                        testTag = "lock_edit_right_shortcut",
+                        onClickSlot = {
+                            activePanel = if (activePanel == LockEditorPanel.SHORTCUT_RIGHT) {
+                                LockEditorPanel.NONE
+                            } else {
+                                LockEditorPanel.SHORTCUT_RIGHT
+                            }
+                        },
+                        onClearSlot = {
+                            applyDraft(draft.copy(lockRightShortcut = LockCornerShortcut.NONE))
+                        }
+                    )
+                }
+            }
+        }
+
+        // Live preview ripple/scan/glyph effect overlay when testing fingerprint in edit mode
+        if (showFpRipplePreview || fpPreviewPress.value > 0.01f || fpWaveAmp.value > 0.01f) {
+            FingerprintRippleEffectOverlay(
+                style = draft.fingerprintAnimStyle,
+                customGlyph = draft.fingerprintCustomGlyph,
+                accentColor = Color(draft.aodAccentColorHex),
+                center = fpSensorCenter,
+                pressProgressProvider = { fpPreviewPress.value },
+                waveRadiusProvider = { fpWaveRadius.value },
+                waveAmpProvider = { fpWaveAmp.value },
+                scanPhaseProvider = { fpScanPhase },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(3f)
+            )
+        }
+
+        // Floating Top Cancel / Set Lock Action Bar (never displaces lock clock!)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .zIndex(5f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = { cancelAndExit() },
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.36f),
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                    .testTag("lock_edit_cancel_button")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = appStrings.cancelButton,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+
+            Surface(
+                onClick = { saveAndExit() },
+                shape = CircleShape,
+                color = Color(0xFF4CA8FF).copy(alpha = 0.90f),
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                    .testTag("lock_edit_done_button")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = appStrings.setLockButton,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // Compact Floating Middle Controls (Wallpaper, Date Format, Depth, More) in open center void
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 178.dp)
+                .zIndex(4f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left: Wallpaper Thumb + Date Format quick pill
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Wallpaper Thumbnail Button
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .border(
-                            width = if (activePanel == LockEditorPanel.WALLPAPER) 2.2.dp else 1.5.dp,
+                            width = if (activePanel == LockEditorPanel.WALLPAPER) 2.2.dp else 1.4.dp,
                             color = if (activePanel == LockEditorPanel.WALLPAPER) focusBorderColor else Color.White.copy(alpha = 0.85f),
                             shape = RoundedCornerShape(12.dp)
                         )
@@ -500,7 +796,7 @@ fun LockScreenEditOverlay(
                                     imageVector = Icons.Outlined.Public,
                                     contentDescription = "Change Lock Wallpaper",
                                     tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -523,218 +819,109 @@ fun LockScreenEditOverlay(
                                     imageVector = Icons.Outlined.Image,
                                     contentDescription = "Change Lock Wallpaper",
                                     tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                // Right floating Depth Toggle + More (...) pills
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                val isDateActive = activePanel == LockEditorPanel.DATE
+                Surface(
+                    onClick = {
+                        activePanel = if (activePanel == LockEditorPanel.DATE) LockEditorPanel.NONE else LockEditorPanel.DATE
+                    },
+                    shape = CircleShape,
+                    color = if (isDateActive) Color(0xFF4CA8FF).copy(alpha = 0.86f) else Color.Black.copy(alpha = 0.38f),
+                    modifier = Modifier
+                        .heightIn(min = 38.dp)
+                        .border(
+                            width = if (isDateActive) 1.6.dp else 1.dp,
+                            color = if (isDateActive) focusBorderColor else Color.White.copy(alpha = 0.42f),
+                            shape = CircleShape
+                        )
+                        .testTag("lock_edit_date_pill")
                 ) {
-                    Surface(
-                        onClick = {
-                            hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            applyDraft(draft.copy(lockWallpaperDepth = !draft.lockWallpaperDepth))
-                        },
-                        shape = CircleShape,
-                        color = if (draft.lockWallpaperDepth) Color.White.copy(alpha = 0.90f) else Color.Black.copy(alpha = 0.44f),
-                        modifier = Modifier
-                            .size(42.dp)
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
-                            .testTag("lock_edit_depth_toggle")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Layers,
-                                contentDescription = "Toggle Wallpaper Depth",
-                                tint = if (draft.lockWallpaperDepth) Color.Black else Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = {
-                            activePanel = if (activePanel == LockEditorPanel.MORE) LockEditorPanel.NONE else LockEditorPanel.MORE
-                        },
-                        shape = CircleShape,
-                        color = if (activePanel == LockEditorPanel.MORE) Color(0xFF4CA8FF) else Color.Black.copy(alpha = 0.44f),
-                        modifier = Modifier
-                            .size(42.dp)
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
-                            .testTag("lock_edit_more_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreHoriz,
-                                contentDescription = "More Lock Screen Options",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 5. Interactive Widgets Tray Box (Matches screenshot's rounded widget row!)
-            val isWidgetsActive = activePanel == LockEditorPanel.WIDGETS
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color.Black.copy(alpha = if (isWidgetsActive) 0.34f else 0.18f))
-                    .border(
-                        width = if (isWidgetsActive) 1.6.dp else 1.1.dp,
-                        color = if (isWidgetsActive) focusBorderColor else idleBorderColor,
-                        shape = RoundedCornerShape(22.dp)
-                    )
-                    .clickable {
-                        activePanel = if (activePanel == LockEditorPanel.WIDGETS) LockEditorPanel.NONE else LockEditorPanel.WIDGETS
-                    }
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-                    .testTag("lock_edit_widgets_tray")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val alphaMul = if (draft.lockWidgetsEnabled) 1f else 0.36f
-                    // Slot 1: Focus / Weather Ring icon
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (draft.lockShowWeatherRingWidget && draft.lockWidgetsEnabled) {
-                                    Color.White.copy(alpha = 0.20f)
-                                } else {
-                                    Color.White.copy(alpha = 0.08f)
-                                }
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.35f * alphaMul), CircleShape)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = if (draft.lockFocusLabel.isNotBlank()) Icons.Outlined.Tune else Icons.Outlined.AutoAwesome,
-                            contentDescription = "Focus & Effects Widget",
-                            tint = Color.White.copy(alpha = alphaMul),
-                            modifier = Modifier.size(22.dp)
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = "Date Format",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
                         )
-                    }
-
-                    // Slot 2: Alarm Widget Circle
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f * alphaMul))
-                            .border(1.dp, Color.White.copy(alpha = 0.35f * alphaMul), CircleShape)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Alarm,
-                            contentDescription = "Alarm Widget",
-                            tint = Color.White.copy(alpha = alphaMul),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    // Slot 3: Battery Ring Progress Circle
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(50.dp)
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val strokeW = 4.5.dp.toPx()
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.22f * alphaMul),
-                                style = Stroke(width = strokeW)
-                            )
-                            drawArc(
-                                color = Color(0xFF7AD7FF).copy(alpha = 0.92f * alphaMul),
-                                startAngle = -90f,
-                                sweepAngle = 360f * (batteryPct / 100f),
-                                useCenter = false,
-                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                            )
-                        }
                         Text(
-                            text = "$batteryPct",
+                            text = activeDateLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = alphaMul)
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 6. Bottom Corner Shortcuts with (-) Remove Badges
+            // Right: Depth Toggle + More (...) pills
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ShortcutEditableSlot(
-                    shortcut = draft.lockLeftShortcut,
-                    isSelected = activePanel == LockEditorPanel.SHORTCUT_LEFT,
-                    testTag = "lock_edit_left_shortcut",
-                    onClickSlot = {
-                        activePanel = if (activePanel == LockEditorPanel.SHORTCUT_LEFT) {
-                            LockEditorPanel.NONE
-                        } else {
-                            LockEditorPanel.SHORTCUT_LEFT
-                        }
+                Surface(
+                    onClick = {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        applyDraft(draft.copy(lockWallpaperDepth = !draft.lockWallpaperDepth))
                     },
-                    onClearSlot = {
-                        applyDraft(draft.copy(lockLeftShortcut = LockCornerShortcut.NONE))
-                    }
-                )
-
-                Text(
-                    text = appStrings.tapAnyItemHint,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.80f),
+                    shape = CircleShape,
+                    color = if (draft.lockWallpaperDepth) Color.White.copy(alpha = 0.90f) else Color.Black.copy(alpha = 0.44f),
                     modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.28f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-
-                ShortcutEditableSlot(
-                    shortcut = draft.lockRightShortcut,
-                    isSelected = activePanel == LockEditorPanel.SHORTCUT_RIGHT,
-                    testTag = "lock_edit_right_shortcut",
-                    onClickSlot = {
-                        activePanel = if (activePanel == LockEditorPanel.SHORTCUT_RIGHT) {
-                            LockEditorPanel.NONE
-                        } else {
-                            LockEditorPanel.SHORTCUT_RIGHT
-                        }
-                    },
-                    onClearSlot = {
-                        applyDraft(draft.copy(lockRightShortcut = LockCornerShortcut.NONE))
+                        .size(40.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                        .testTag("lock_edit_depth_toggle")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Layers,
+                            contentDescription = "Toggle Wallpaper Depth",
+                            tint = if (draft.lockWallpaperDepth) Color.Black else Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
-                )
+                }
+
+                Surface(
+                    onClick = {
+                        activePanel = if (activePanel == LockEditorPanel.MORE) LockEditorPanel.NONE else LockEditorPanel.MORE
+                    },
+                    shape = CircleShape,
+                    color = if (activePanel == LockEditorPanel.MORE) Color(0xFF4CA8FF) else Color.Black.copy(alpha = 0.44f),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                        .testTag("lock_edit_more_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreHoriz,
+                            contentDescription = "More Lock Screen Options",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // 7. Tap-outside scrim + Compact Slide-Up Picker Panel
+        // Tap-outside scrim + Compact Slide-Up Picker Panel
         AnimatedVisibility(
             visible = activePanel != LockEditorPanel.NONE,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(8f)
         ) {
             Box(
                 modifier = Modifier
@@ -754,7 +941,9 @@ fun LockScreenEditOverlay(
                 animationSpec = spring(stiffness = 420f, dampingRatio = 0.86f)
             ) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(9f)
         ) {
             LockEditorBottomPickerSheet(
                 panel = activePanel,
@@ -762,6 +951,24 @@ fun LockScreenEditOverlay(
                 nowMillis = nowMillis,
                 onUpdateConfig = ::applyDraft,
                 onPickCustomPhoto = onPickCustomPhoto,
+                onPickFingerprintPng = {
+                    pickFpPngLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onClearFingerprintPng = {
+                    runCatching {
+                        context.filesDir.listFiles { _, name -> name.startsWith("custom_fingerprint_") }
+                            ?.forEach { it.delete() }
+                    }
+                    applyDraft(
+                        draft.copy(
+                            fingerprintCustomImagePath = "",
+                            fingerprintIconPreset = FingerprintIconPreset.ORIGINAL
+                        )
+                    )
+                },
+                onPreviewFingerprintAnim = { triggerFingerprintPreviewBurst() },
                 onClose = { activePanel = LockEditorPanel.NONE }
             )
         }
@@ -771,19 +978,25 @@ fun LockScreenEditOverlay(
 @Composable
 private fun ShortcutEditableSlot(
     shortcut: LockCornerShortcut,
+    buttonSizeDp: Float,
+    liquidGlass: com.example.ui.customization.LiquidGlassConfig,
     isSelected: Boolean,
     testTag: String,
     onClickSlot: () -> Unit,
     onClearSlot: () -> Unit
 ) {
-    Box(modifier = Modifier.size(62.dp)) {
+    val clamped = buttonSizeDp.coerceIn(36f, 76f)
+    val btnDp = clamped.dp
+    val iconDp = (clamped * 0.45f).dp
+    val slotContainerDp = (clamped + 10f).dp
+    Box(modifier = Modifier.size(slotContainerDp)) {
         val icon = shortcutIcon(shortcut)
         if (shortcut == LockCornerShortcut.NONE) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(54.dp)
+                    .size(btnDp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.25f))
                     .clickable(onClick = onClickSlot)
@@ -802,20 +1015,21 @@ private fun ShortcutEditableSlot(
                     imageVector = Icons.Outlined.Add,
                     contentDescription = "Add Shortcut",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(iconDp)
                 )
             }
         } else {
-            Box(
-                contentAlignment = Alignment.Center,
+            LiquidGlassSurface(
+                liquidGlass = liquidGlass,
+                shape = CircleShape,
+                baseTintColor = Color(0xFFF6FAFF),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(54.dp)
+                    .size(btnDp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.36f))
                     .border(
                         width = if (isSelected) 2.dp else 1.2.dp,
-                        color = if (isSelected) Color(0xFF7AD7FF) else Color.White.copy(alpha = 0.65f),
+                        color = if (isSelected) Color(0xFF7AD7FF) else Color.White.copy(alpha = 0.55f),
                         shape = CircleShape
                     )
                     .clickable(onClick = onClickSlot)
@@ -825,18 +1039,18 @@ private fun ShortcutEditableSlot(
                     imageVector = icon,
                     contentDescription = shortcut.displayName,
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(iconDp)
                 )
             }
 
-            // Top-left (-) quick remove badge matching reference screenshot
+            // Top-left (-) quick remove badge
             Surface(
                 onClick = onClearSlot,
                 shape = CircleShape,
                 color = Color(0xFFE5E7EB).copy(alpha = 0.90f),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .size(22.dp)
+                    .size(20.dp)
                     .testTag("${testTag}_remove")
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -844,7 +1058,7 @@ private fun ShortcutEditableSlot(
                         imageVector = Icons.Outlined.Remove,
                         contentDescription = "Remove ${shortcut.displayName}",
                         tint = Color.Black,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -867,6 +1081,9 @@ private fun LockEditorBottomPickerSheet(
     nowMillis: Long,
     onUpdateConfig: (CustomizationConfig) -> Unit,
     onPickCustomPhoto: () -> Unit,
+    onPickFingerprintPng: () -> Unit,
+    onClearFingerprintPng: () -> Unit,
+    onPreviewFingerprintAnim: () -> Unit,
     onClose: () -> Unit
 ) {
     val appLocale = LocalAppLocale.current
@@ -877,6 +1094,7 @@ private fun LockEditorBottomPickerSheet(
         LockEditorPanel.CLOCK -> appStrings.panelFontColor
         LockEditorPanel.WALLPAPER -> appStrings.panelLockWallpaper
         LockEditorPanel.WIDGETS -> appStrings.panelWidgetsFocus
+        LockEditorPanel.FINGERPRINT -> "Fingerprint Icon & Hold Animation"
         LockEditorPanel.SHORTCUT_LEFT -> appStrings.panelLeftShortcut
         LockEditorPanel.SHORTCUT_RIGHT -> appStrings.panelRightShortcut
         LockEditorPanel.MORE -> appStrings.panelMore
@@ -1034,9 +1252,9 @@ private fun LockEditorBottomPickerSheet(
                                         val updated = when {
                                             style == LockClockStyle.IOS_LONG && config.lockClockStyle != LockClockStyle.IOS_LONG -> config.copy(
                                                 lockClockStyle = style,
-                                                lockClockFont = AppFontOption.CONDENSED_TALL,
-                                                lockClockWidthScale = 0.94f,
-                                                lockClockHeightScale = 1.50f,
+                                                lockClockFont = AppFontOption.ANTONIO,
+                                                lockClockWidthScale = 1.0f,
+                                                lockClockHeightScale = 1.0f,
                                                 lockClockWeight = 700,
                                                 lockClockOpacity = 0.96f,
                                                 lockShowTimeZoneLabel = true
@@ -1056,18 +1274,31 @@ private fun LockEditorBottomPickerSheet(
                             }
                         }
 
-                        // Vertical Height Stretch (1.0x -> 2.5x iOS Long Clock SeekBar)
+                        // Clock Size (uniform) & Text Frosted Blur
                         Text(
-                            "${appStrings.heightStretchLabel}: ${String.format("%.2fx", config.lockClockHeightScale)}",
+                            "Clock Size: ${(config.lockClockSizeScale * 100).roundToInt()}%",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.78f)
                         )
                         Slider(
-                            value = config.lockClockHeightScale.coerceIn(0.70f, 2.50f),
-                            onValueChange = { onUpdateConfig(config.copy(lockClockHeightScale = it)) },
-                            valueRange = 0.70f..2.50f,
+                            value = config.lockClockSizeScale.coerceIn(0.65f, 1.60f),
+                            onValueChange = { onUpdateConfig(config.copy(lockClockSizeScale = it)) },
+                            valueRange = 0.65f..1.60f,
                             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFF4CA8FF)),
-                            modifier = Modifier.testTag("lock_edit_height_stretch_slider")
+                            modifier = Modifier.testTag("lock_edit_clock_size_slider")
+                        )
+
+                        Text(
+                            "Text Frosted Blur: ${config.lockClockBlurDp.roundToInt()} dp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                        Slider(
+                            value = config.lockClockBlurDp.coerceIn(0f, 20f),
+                            onValueChange = { onUpdateConfig(config.copy(lockClockBlurDp = it)) },
+                            valueRange = 0f..20f,
+                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFF4CA8FF)),
+                            modifier = Modifier.testTag("lock_edit_clock_blur_slider")
                         )
 
                         // Timezone Offset & Label
@@ -1329,9 +1560,124 @@ private fun LockEditorBottomPickerSheet(
                         )
                     }
 
+                    LockEditorPanel.FINGERPRINT -> {
+                        Text("Fingerprint Icon Style", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FingerprintIconPreset.entries.forEach { preset ->
+                                DarkEditorChip(
+                                    label = preset.displayName,
+                                    selected = config.fingerprintIconPreset == preset,
+                                    onClick = {
+                                        onUpdateConfig(config.copy(fingerprintIconPreset = preset))
+                                    }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = onPickFingerprintPng,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (config.fingerprintCustomImagePath.isNotBlank()) "Change PNG" else "Import PNG")
+                            }
+                            if (config.fingerprintCustomImagePath.isNotBlank()) {
+                                OutlinedButton(onClick = onClearFingerprintPng) {
+                                    Text("Reset PNG", color = Color.White)
+                                }
+                            }
+                        }
+
+                        Text("Hold Animation (Tap to Preview)", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FingerprintAnimStyle.entries.forEach { style ->
+                                DarkEditorChip(
+                                    label = style.displayName,
+                                    selected = config.fingerprintAnimStyle == style,
+                                    onClick = {
+                                        onUpdateConfig(config.copy(fingerprintAnimStyle = style))
+                                        onPreviewFingerprintAnim()
+                                    }
+                                )
+                            }
+                        }
+
+                        if (config.fingerprintIconPreset == FingerprintIconPreset.CHINESE_SEAL ||
+                            config.fingerprintAnimStyle == FingerprintAnimStyle.CHINESE_GLYPH
+                        ) {
+                            Text("Chinese Character Glyph", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("印", "龍", "光", "雪", "晶", "心", "月").forEach { ch ->
+                                    DarkEditorChip(
+                                        label = ch,
+                                        selected = config.fingerprintCustomGlyph == ch,
+                                        onClick = {
+                                            onUpdateConfig(config.copy(fingerprintCustomGlyph = ch))
+                                            onPreviewFingerprintAnim()
+                                        }
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = config.fingerprintCustomGlyph,
+                                onValueChange = { raw ->
+                                    onUpdateConfig(config.copy(fingerprintCustomGlyph = raw.take(2)))
+                                },
+                                label = { Text("Custom Chinese Glyph") },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color(0xFF7AD7FF),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                                    focusedLabelColor = Color(0xFF7AD7FF),
+                                    unfocusedLabelColor = Color.White.copy(alpha = 0.65f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = config.fingerprintCustomText,
+                            onValueChange = { onUpdateConfig(config.copy(fingerprintCustomText = it.take(28))) },
+                            label = { Text("Fingerprint Label Text") },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color(0xFF7AD7FF),
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                                focusedLabelColor = Color(0xFF7AD7FF),
+                                unfocusedLabelColor = Color.White.copy(alpha = 0.65f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     LockEditorPanel.SHORTCUT_LEFT, LockEditorPanel.SHORTCUT_RIGHT -> {
                         val isLeft = panel == LockEditorPanel.SHORTCUT_LEFT
                         val current = if (isLeft) config.lockLeftShortcut else config.lockRightShortcut
+                        val currentSize = if (isLeft) config.lockLeftShortcutSizeDp else config.lockRightShortcutSizeDp
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1346,7 +1692,6 @@ private fun LockEditorBottomPickerSheet(
                                             if (isLeft) config.copy(lockLeftShortcut = shortcut)
                                             else config.copy(lockRightShortcut = shortcut)
                                         )
-                                        onClose()
                                     },
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (selected) Color(0xFF4CA8FF).copy(alpha = 0.30f) else Color.White.copy(alpha = 0.08f),
@@ -1377,6 +1722,24 @@ private fun LockEditorBottomPickerSheet(
                                 }
                             }
                         }
+
+                        Text(
+                            text = "Button Size: ${currentSize.roundToInt()} dp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                        Slider(
+                            value = currentSize.coerceIn(36f, 76f),
+                            onValueChange = { sz ->
+                                onUpdateConfig(
+                                    if (isLeft) config.copy(lockLeftShortcutSizeDp = sz)
+                                    else config.copy(lockRightShortcutSizeDp = sz)
+                                )
+                            },
+                            valueRange = 36f..76f,
+                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFF4CA8FF)),
+                            modifier = Modifier.testTag(if (isLeft) "lock_edit_left_size_slider" else "lock_edit_right_size_slider")
+                        )
                     }
 
                     LockEditorPanel.MORE -> {

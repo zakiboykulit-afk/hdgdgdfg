@@ -1087,10 +1087,10 @@ fun HomeWorkspace(
                 }
                 if (!isEditMode) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy((-14).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Frosted Liquid Glass Search Pill
+                        // Frosted Liquid Glass Search Pill (compact visual pill with full 48dp touch target)
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -1102,36 +1102,35 @@ fun HomeWorkspace(
                             LiquidGlassSurface(
                                 liquidGlass = customization.liquidGlass,
                                 shape = CircleShape,
-                                baseTintColor = Color(0xFF1A2838),
-                                fallbackAlphaOverride = 0.24f,
+                                baseTintColor = Color(0xFFF6FAFF),
                                 modifier = Modifier
-                                    .height(34.dp)
+                                    .height(28.dp)
                                     .border(
-                                        width = 0.8.dp,
-                                        color = Color.White.copy(alpha = 0.28f),
+                                        width = 0.75.dp,
+                                        color = Color.White.copy(alpha = 0.42f),
                                         shape = CircleShape
                                     )
                                     .testTag("home_search_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 15.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
                                         contentDescription = stringResource(R.string.open_drawer_cd),
                                         tint = Color.White.copy(alpha = 0.96f),
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                     Text(
                                         text = "Search",
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontSize = 13.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Medium,
                                             letterSpacing = 0.1.sp,
                                             shadow = Shadow(
-                                                color = Color.Black.copy(alpha = 0.34f),
+                                                color = Color.Black.copy(alpha = 0.28f),
                                                 offset = Offset(0f, 1f),
                                                 blurRadius = 3f
                                             )
@@ -1155,17 +1154,16 @@ fun HomeWorkspace(
                             LiquidGlassSurface(
                                 liquidGlass = customization.liquidGlass,
                                 shape = CircleShape,
-                                baseTintColor = Color(0xFF1A2838),
-                                fallbackAlphaOverride = 0.24f,
+                                baseTintColor = Color(0xFFF6FAFF),
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(28.dp)
                                     .border(
-                                        width = 0.8.dp,
-                                        color = Color.White.copy(alpha = 0.28f),
+                                        width = 0.75.dp,
+                                        color = Color.White.copy(alpha = 0.42f),
                                         shape = CircleShape
                                     )
                             ) {
-                                Canvas(modifier = Modifier.size(19.dp)) {
+                                Canvas(modifier = Modifier.size(15.dp)) {
                                     val cx = size.width / 2f
                                     val cy = size.height / 2f
                                     val ringR = size.minDimension * 0.46f
@@ -1175,10 +1173,10 @@ fun HomeWorkspace(
 
                                     // Outer delicate circle ring
                                     drawCircle(
-                                        color = Color.White.copy(alpha = 0.88f),
+                                        color = Color.White.copy(alpha = 0.90f),
                                         radius = ringR,
                                         center = Offset(cx, cy),
-                                        style = Stroke(width = 1.25.dp.toPx())
+                                        style = Stroke(width = 1.1.dp.toPx())
                                     )
 
                                     // Isometric hexagon cube outline
@@ -1192,36 +1190,36 @@ fun HomeWorkspace(
                                         close()
                                     }
                                     val edgeStroke = Stroke(
-                                        width = 1.25.dp.toPx(),
+                                        width = 1.1.dp.toPx(),
                                         cap = StrokeCap.Round,
                                         join = StrokeJoin.Round
                                     )
                                     drawPath(
                                         path = hexPath,
-                                        color = Color.White.copy(alpha = 0.94f),
+                                        color = Color.White.copy(alpha = 0.96f),
                                         style = edgeStroke
                                     )
 
                                     // Inner Y-axis cube seams
                                     drawLine(
-                                        color = Color.White.copy(alpha = 0.94f),
+                                        color = Color.White.copy(alpha = 0.96f),
                                         start = Offset(cx, cy),
                                         end = Offset(cx - dx, cy - dy),
-                                        strokeWidth = 1.2.dp.toPx(),
+                                        strokeWidth = 1.05.dp.toPx(),
                                         cap = StrokeCap.Round
                                     )
                                     drawLine(
-                                        color = Color.White.copy(alpha = 0.94f),
+                                        color = Color.White.copy(alpha = 0.96f),
                                         start = Offset(cx, cy),
                                         end = Offset(cx + dx, cy - dy),
-                                        strokeWidth = 1.2.dp.toPx(),
+                                        strokeWidth = 1.05.dp.toPx(),
                                         cap = StrokeCap.Round
                                     )
                                     drawLine(
-                                        color = Color.White.copy(alpha = 0.94f),
+                                        color = Color.White.copy(alpha = 0.96f),
                                         start = Offset(cx, cy),
                                         end = Offset(cx, cy + cubeR),
-                                        strokeWidth = 1.2.dp.toPx(),
+                                        strokeWidth = 1.05.dp.toPx(),
                                         cap = StrokeCap.Round
                                     )
                                 }
@@ -1403,13 +1401,12 @@ private fun EditModeBottomBar(
     LiquidGlassSurface(
         liquidGlass = liquidGlass,
         shape = RoundedCornerShape(28.dp),
-        baseTintColor = Color(0xFF15202E),
-        fallbackAlphaOverride = 0.28f,
+        baseTintColor = Color(0xFFF6FAFF),
         modifier = modifier
             .height(64.dp)
             .border(
                 width = 0.9.dp,
-                color = Color.White.copy(alpha = 0.30f),
+                color = Color.White.copy(alpha = 0.36f),
                 shape = RoundedCornerShape(28.dp)
             )
             .testTag("home_edit_glass_bar")
@@ -2348,7 +2345,7 @@ private fun DockBar(
     val densityPx = LocalDensity.current.density
     val dockShape = remember(dockCornerDp) { RoundedCornerShape(dockCornerDp.dp) }
     val dockTintColor = when (dockStyle) {
-        DockStyle.FROSTED_PILL -> Color.Black
+        DockStyle.FROSTED_PILL -> Color(0xFFF6FAFF)
         DockStyle.FLOATING_CAPSULE -> MaterialTheme.colorScheme.surface
         DockStyle.SOLID_SURFACE -> MaterialTheme.colorScheme.surfaceVariant
         DockStyle.TRANSPARENT -> Color.Transparent
