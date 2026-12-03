@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.R
@@ -447,6 +448,7 @@ fun AppDrawerSheet(
                                                             showLabel = settings.showDrawerLabels,
                                                             onWallpaper = false,
                                                             iconSize = iconDp,
+                                                            labelSizeSp = customization.iconLabelSizeSp,
                                                             iconShape = iconShape,
                                                             iconShapePercent = iconShapePercent,
                                                             iconBackground = recentIconBg,
@@ -554,9 +556,13 @@ fun AppDrawerSheet(
                                             )
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
+                                                val listLabelSp = (16f + (customization.iconLabelSizeSp - 11.5f) * 0.85f).coerceIn(11f, 22f)
                                                 Text(
                                                     text = app.label,
-                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                                        fontSize = listLabelSp.sp,
+                                                        lineHeight = (listLabelSp * 1.24f).sp
+                                                    ),
                                                     fontWeight = FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -590,6 +596,7 @@ fun AppDrawerSheet(
                                                 showLabel = settings.showDrawerLabels,
                                                 onWallpaper = false,
                                                 iconSize = iconDp,
+                                                labelSizeSp = customization.iconLabelSizeSp,
                                                 iconShape = iconShape,
                                                 iconShapePercent = iconShapePercent,
                                                 iconBackground = iconBg,

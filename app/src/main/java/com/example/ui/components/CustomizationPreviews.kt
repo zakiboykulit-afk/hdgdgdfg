@@ -724,29 +724,46 @@ fun IconSizeAndCornerPreviewCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp),
+                    .height(92.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val previewLabelSize = config.iconLabelSizeSp.coerceIn(8f, 18f)
                 val samples = listOf(
-                    Color(0xFF2B82F6) to Icons.Outlined.Explore,
-                    Color(0xFFE05D44) to Icons.Outlined.CameraAlt,
-                    Color(0xFF28A879) to Icons.Outlined.MusicNote,
-                    Color(0xFF7B5BF2) to Icons.Outlined.Alarm
+                    Triple(Color(0xFF2B82F6), Icons.Outlined.Explore, "Maps"),
+                    Triple(Color(0xFFE05D44), Icons.Outlined.CameraAlt, "Camera"),
+                    Triple(Color(0xFF28A879), Icons.Outlined.MusicNote, "Music"),
+                    Triple(Color(0xFF7B5BF2), Icons.Outlined.Alarm, "Clock")
                 )
-                samples.forEach { (bg, icon) ->
-                    Box(
-                        modifier = Modifier
-                            .size(previewSize)
-                            .clip(iconShape)
-                            .background(bg),
-                        contentAlignment = Alignment.Center
+                samples.forEach { (bg, icon, sampleName) ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.width(56.dp)
                     ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size((previewSize * 0.48f))
+                        Box(
+                            modifier = Modifier
+                                .size(previewSize)
+                                .clip(iconShape)
+                                .background(bg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size((previewSize * 0.48f))
+                            )
+                        }
+                        Text(
+                            text = sampleName,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = previewLabelSize.sp,
+                                lineHeight = (previewLabelSize * 1.2f).sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

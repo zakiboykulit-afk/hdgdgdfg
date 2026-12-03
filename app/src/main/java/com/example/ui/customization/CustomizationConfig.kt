@@ -597,6 +597,7 @@ data class CustomizationConfig(
     // Home, Icons, Dock, Drawer, Widgets & Folders
     val iconShapeMask: IconShapeMask = IconShapeMask.MATCH_PACK,
     val iconCornerRadiusPercent: Float = 24f,
+    val iconLabelSizeSp: Float = 11.5f,
     val selectedIconPackPackage: String = "",
     val appBackgroundEnabled: Boolean = true,
     val appBackgroundOpacity: Float = 1.0f,
@@ -746,6 +747,7 @@ data class CustomizationConfig(
             put("appLanguage", appLanguage.name)
             put("iconShapeMask", iconShapeMask.name)
             put("iconCornerRadiusPercent", iconCornerRadiusPercent.toDouble())
+            put("iconLabelSizeSp", iconLabelSizeSp.toDouble())
             put("selectedIconPackPackage", selectedIconPackPackage)
             put("appBackgroundEnabled", appBackgroundEnabled)
             put("appBackgroundOpacity", appBackgroundOpacity.toDouble())
@@ -850,6 +852,7 @@ data class CustomizationConfig(
                     appLanguage = AppLanguage.fromName(obj.optString("appLanguage")),
                     iconShapeMask = IconShapeMask.fromName(obj.optString("iconShapeMask")),
                     iconCornerRadiusPercent = obj.optDouble("iconCornerRadiusPercent", 24.0).toFloat().coerceIn(0f, 50f),
+                    iconLabelSizeSp = obj.optDouble("iconLabelSizeSp", 11.5).toFloat().coerceIn(8f, 18f),
                     selectedIconPackPackage = obj.optString("selectedIconPackPackage", ""),
                     appBackgroundEnabled = obj.optBoolean("appBackgroundEnabled", true),
                     appBackgroundOpacity = obj.optDouble("appBackgroundOpacity", 1.0).toFloat().coerceIn(0.20f, 1.0f),

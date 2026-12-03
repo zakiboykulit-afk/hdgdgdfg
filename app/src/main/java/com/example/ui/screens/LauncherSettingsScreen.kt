@@ -191,6 +191,7 @@ fun LauncherSettingsScreen(
     onUpdateDockSlots: (Int) -> Unit,
     onUpdateDrawerColumns: (Int) -> Unit,
     onUpdateIconScale: (Float) -> Unit,
+    onUpdateIconLabelSizeSp: (Float) -> Unit = {},
     onUpdateDoubleTapToLock: (Boolean) -> Unit,
     onUpdateSwipeDownNotifications: (Boolean) -> Unit,
     onUpdateShowHomeLabels: (Boolean) -> Unit,
@@ -287,6 +288,7 @@ fun LauncherSettingsScreen(
                         onUpdateDockSlots = onUpdateDockSlots,
                         onUpdateDrawerColumns = onUpdateDrawerColumns,
                         onUpdateIconScale = onUpdateIconScale,
+                        onUpdateIconLabelSizeSp = onUpdateIconLabelSizeSp,
                         onOpenCustomIconPackStudio = onOpenCustomIconPackStudio
                     )
                     SettingsSubView.SUPER_WALLPAPERS_AND_LOCK -> SuperWallpapersAndLockSubView(
@@ -330,6 +332,7 @@ fun LauncherSettingsScreen(
                         onUpdateShowHomeLabels = onUpdateShowHomeLabels,
                         onUpdateShowDrawerLabels = onUpdateShowDrawerLabels,
                         onUpdateShowDockLabels = onUpdateShowDockLabels,
+                        onUpdateIconLabelSizeSp = onUpdateIconLabelSizeSp,
                         onUpdateShowAtAGlance = onUpdateShowAtAGlance,
                         onUpdateShowRecentInDrawer = onUpdateShowRecentInDrawer,
                         onUpdateAutoFocusSearch = onUpdateAutoFocusSearch
@@ -1138,8 +1141,10 @@ private fun DesktopAndGridSubView(
     onUpdateDockSlots: (Int) -> Unit,
     onUpdateDrawerColumns: (Int) -> Unit,
     onUpdateIconScale: (Float) -> Unit,
+    onUpdateIconLabelSizeSp: (Float) -> Unit,
     onOpenCustomIconPackStudio: () -> Unit
 ) {
+    val appStrings = LocalAppStrings.current
     SubViewScrollContainer {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -1233,6 +1238,12 @@ private fun DesktopAndGridSubView(
                         onValueChange = onUpdateIconScale,
                         valueRange = 0.65f..1.45f,
                         modifier = Modifier.testTag("icon_scale_slider")
+                    )
+                    IconLabelSizeSettingBlock(
+                        title = appStrings.iconLabelSizeTitle,
+                        labelSizeSp = settings.customization.iconLabelSizeSp,
+                        onUpdateIconLabelSizeSp = onUpdateIconLabelSizeSp,
+                        sliderTestTag = "desktop_icon_label_size_slider"
                     )
                     IconSizeAndCornerPreviewCard(
                         config = settings.customization,
@@ -1973,10 +1984,12 @@ private fun AppearanceAndDrawerSubView(
     onUpdateShowHomeLabels: (Boolean) -> Unit,
     onUpdateShowDrawerLabels: (Boolean) -> Unit,
     onUpdateShowDockLabels: (Boolean) -> Unit,
+    onUpdateIconLabelSizeSp: (Float) -> Unit,
     onUpdateShowAtAGlance: (Boolean) -> Unit,
     onUpdateShowRecentInDrawer: (Boolean) -> Unit,
     onUpdateAutoFocusSearch: (Boolean) -> Unit
 ) {
+    val appStrings = LocalAppStrings.current
     SubViewScrollContainer {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -2005,6 +2018,12 @@ private fun AppearanceAndDrawerSubView(
                     testTag = "switch_dock_labels",
                     onCheckedChange = onUpdateShowDockLabels
                 )
+                IconLabelSizeSettingBlock(
+                    title = appStrings.iconLabelSizeTitle,
+                    labelSizeSp = settings.customization.iconLabelSizeSp,
+                    onUpdateIconLabelSizeSp = onUpdateIconLabelSizeSp,
+                    sliderTestTag = "appearance_icon_label_size_slider"
+                )
                 SwitchSettingRow(
                     label = "At a Glance Clock & Date",
                     checked = settings.showAtAGlance,
@@ -2025,6 +2044,51 @@ private fun AppearanceAndDrawerSubView(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun IconLabelSizeSettingBlock(
+    title: String,
+    labelSizeSp: Float,
+    onUpdateIconLabelSizeSp: (Float) -> Unit,
+    sliderTestTag: String
+) {
+    val snappedSp = ((labelSizeSp * 2f).roundToInt() / 2f).coerceIn(8f, 18f)
+    val labelValueText = if (snappedSp % 1f == 0f) {
+        "${snappedSp.toInt()} sp"
+    } else {
+        String.format(java.util.Locale.US, "%.1f sp", snappedSp)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                fontFamily = GoogleSansFamily,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White
+            )
+            Text(
+                text = labelValueText,
+                fontFamily = GoogleSansTextFamily,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SettingsSubtitleColor
+            )
+        }
+        Slider(
+            value = snappedSp,
+            onValueChange = { raw ->
+                val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(8f, 18f)
+                onUpdateIconLabelSizeSp(snapped)
+            },
+            valueRange = 8f..18f,
+            steps = 19,
+            modifier = Modifier.testTag(sliderTestTag)
+        )
     }
 }
 

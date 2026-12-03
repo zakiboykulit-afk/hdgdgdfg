@@ -97,6 +97,7 @@ import com.example.ui.components.FolderViewerModal
 import com.example.ui.components.HomeAsteroidParticleCanvas
 import com.example.ui.components.HomeContextMenuSheet
 import com.example.ui.components.HomeWorkspace
+import com.example.ui.components.LocalIconLabelSizeSp
 import com.example.ui.components.LocalLiquidGlassBackdrop
 import com.example.ui.components.LockScreenAndAodView
 import com.example.ui.components.MountainSuperWallpaperLayer
@@ -193,6 +194,7 @@ class MainActivity : ComponentActivity() {
                 fontWeightBias = customization.fontWeightBias,
                 appLanguage = customization.appLanguage
             ) {
+                CompositionLocalProvider(LocalIconLabelSizeSp provides customization.iconLabelSizeSp) {
                 val searchQuery by viewModel.drawerSearchQuery.collectAsStateWithLifecycle()
                 val selectedAppMenu by viewModel.selectedAppMenu.collectAsStateWithLifecycle()
                 val selectedAppShortcuts by viewModel.selectedAppShortcuts.collectAsStateWithLifecycle()
@@ -1169,6 +1171,7 @@ class MainActivity : ComponentActivity() {
                                 onUpdateDockSlots = { slots -> viewModel.updateDockSlots(slots) },
                                 onUpdateDrawerColumns = { cols -> viewModel.updateDrawerColumns(cols) },
                                 onUpdateIconScale = { scale -> viewModel.updateIconSizeScale(scale) },
+                                onUpdateIconLabelSizeSp = { sizeSp -> viewModel.updateIconLabelSizeSp(sizeSp) },
                                 onUpdateDoubleTapToLock = { enabled ->
                                     viewModel.updateDoubleTapToLock(enabled)
                                     if (enabled && !customization.doubleTapOpensBuiltInAod && !FolioLockAccessibilityService.isServiceEnabled(this@MainActivity)) {
@@ -1297,6 +1300,7 @@ class MainActivity : ComponentActivity() {
                                     onUpdateDockSlots = { slots -> viewModel.updateDockSlots(slots) },
                                     onUpdateDrawerColumns = { cols -> viewModel.updateDrawerColumns(cols) },
                                     onUpdateIconScale = { scale -> viewModel.updateIconSizeScale(scale) },
+                                    onUpdateIconLabelSizeSp = { sizeSp -> viewModel.updateIconLabelSizeSp(sizeSp) },
                                     onUpdateDoubleTapToLock = { enabled ->
                                         viewModel.updateDoubleTapToLock(enabled)
                                         if (enabled && !customization.doubleTapOpensBuiltInAod && !FolioLockAccessibilityService.isServiceEnabled(this@MainActivity)) {
@@ -1586,6 +1590,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
                 }
                 }
             }

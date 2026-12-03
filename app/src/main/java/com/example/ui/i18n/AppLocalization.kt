@@ -84,7 +84,9 @@ data class AppStrings(
     val clockFontLabel: String,
     val clockLayoutLabel: String,
     val weightLabel: String,
-    val glassOpacityLabel: String
+    val glassOpacityLabel: String,
+    val iconLabelSizeTitle: String,
+    val defaultFolderName: String
 )
 
 private val EnglishAppStrings = AppStrings(
@@ -152,7 +154,9 @@ private val EnglishAppStrings = AppStrings(
     clockFontLabel = "Font",
     clockLayoutLabel = "Clock Layout",
     weightLabel = "Weight",
-    glassOpacityLabel = "Glass Opacity"
+    glassOpacityLabel = "Glass Opacity",
+    iconLabelSizeTitle = "Icon Label Size",
+    defaultFolderName = "Folder"
 )
 
 private val SimplifiedChineseStrings = AppStrings(
@@ -220,7 +224,9 @@ private val SimplifiedChineseStrings = AppStrings(
     clockFontLabel = "字体",
     clockLayoutLabel = "时钟样式",
     weightLabel = "字重",
-    glassOpacityLabel = "玻璃不透明度"
+    glassOpacityLabel = "玻璃不透明度",
+    iconLabelSizeTitle = "图标文字大小",
+    defaultFolderName = "文件夹"
 )
 
 private val TraditionalChineseStrings = AppStrings(
@@ -288,7 +294,9 @@ private val TraditionalChineseStrings = AppStrings(
     clockFontLabel = "字型",
     clockLayoutLabel = "時鐘版面",
     weightLabel = "字重",
-    glassOpacityLabel = "玻璃透明度"
+    glassOpacityLabel = "玻璃透明度",
+    iconLabelSizeTitle = "圖示標籤大小",
+    defaultFolderName = "資料夾"
 )
 
 private val CantoneseStrings = TraditionalChineseStrings.copy(
@@ -306,7 +314,9 @@ private val CantoneseStrings = TraditionalChineseStrings.copy(
     lockSwipeHint = "向上掃 · 長按指紋解鎖",
     chargingPrefix = "叉緊電 · ",
     setLockButton = "設為鎖機",
-    tapAnyItemHint = "撳任何項目去自訂"
+    tapAnyItemHint = "撳任何項目去自訂",
+    iconLabelSizeTitle = "圖示文字大細",
+    defaultFolderName = "資料夾"
 )
 
 private val JapaneseStrings = AppStrings(
@@ -374,7 +384,9 @@ private val JapaneseStrings = AppStrings(
     clockFontLabel = "フォント",
     clockLayoutLabel = "時計スタイル",
     weightLabel = "太さ",
-    glassOpacityLabel = "ガラスの不透明度"
+    glassOpacityLabel = "ガラスの不透明度",
+    iconLabelSizeTitle = "アイコンラベルサイズ",
+    defaultFolderName = "フォルダ"
 )
 
 private val KoreanStrings = AppStrings(
@@ -442,7 +454,9 @@ private val KoreanStrings = AppStrings(
     clockFontLabel = "글꼴",
     clockLayoutLabel = "시계 레이아웃",
     weightLabel = "굵기",
-    glassOpacityLabel = "글래스 불투명도"
+    glassOpacityLabel = "글래스 불투명도",
+    iconLabelSizeTitle = "아이콘 라벨 크기",
+    defaultFolderName = "폴더"
 )
 
 private val SpanishStrings = EnglishAppStrings.copy(
@@ -507,7 +521,9 @@ private val SpanishStrings = EnglishAppStrings.copy(
     clockFontLabel = "Fuente",
     clockLayoutLabel = "Estilo de reloj",
     weightLabel = "Grosor",
-    glassOpacityLabel = "Opacidad del cristal"
+    glassOpacityLabel = "Opacidad del cristal",
+    iconLabelSizeTitle = "Tamaño de etiqueta de icono",
+    defaultFolderName = "Carpeta"
 )
 
 private val FrenchStrings = EnglishAppStrings.copy(
@@ -559,7 +575,9 @@ private val FrenchStrings = EnglishAppStrings.copy(
     panelLockWallpaper = "Fond verrouillé",
     heightStretchLabel = "Étirement vertical",
     timeZoneLabel = "Fuseau horaire",
-    showTimeZoneLabelSwitch = "Afficher le fuseau horaire"
+    showTimeZoneLabelSwitch = "Afficher le fuseau horaire",
+    iconLabelSizeTitle = "Taille des libellés d'icônes",
+    defaultFolderName = "Dossier"
 )
 
 private val GermanStrings = EnglishAppStrings.copy(
@@ -611,7 +629,9 @@ private val GermanStrings = EnglishAppStrings.copy(
     panelLockWallpaper = "Sperrhintergrund",
     heightStretchLabel = "Höhenstreckung",
     timeZoneLabel = "Zeitzone",
-    showTimeZoneLabelSwitch = "Zeitzone anzeigen"
+    showTimeZoneLabelSwitch = "Zeitzone anzeigen",
+    iconLabelSizeTitle = "Symboltextgröße",
+    defaultFolderName = "Ordner"
 )
 
 private val FilipinoStrings = EnglishAppStrings.copy(
@@ -663,7 +683,9 @@ private val FilipinoStrings = EnglishAppStrings.copy(
     panelLockWallpaper = "Wallpaper ng Lock",
     heightStretchLabel = "Haba ng Orasan",
     timeZoneLabel = "Time Zone",
-    showTimeZoneLabelSwitch = "Ipakita ang Timezone Label"
+    showTimeZoneLabelSwitch = "Ipakita ang Timezone Label",
+    iconLabelSizeTitle = "Laki ng Label ng Icon",
+    defaultFolderName = "Folder"
 )
 
 fun appStringsFor(language: AppLanguage, systemLocale: Locale = SYSTEM_DEFAULT_LOCALE): AppStrings {

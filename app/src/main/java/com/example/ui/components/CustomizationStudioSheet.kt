@@ -746,6 +746,7 @@ private fun HomeAndFoldersTabContent(
     onOpenCustomIconPackStudio: () -> Unit,
     onPreviewUnlockAnimation: () -> Unit
 ) {
+    val appStrings = LocalAppStrings.current
     CombinedHomeGridDockPreviewCard(
         config = config,
         iconSizeScale = iconSizeScale,
@@ -854,6 +855,23 @@ private fun HomeAndFoldersTabContent(
             value = iconSizeScale,
             valueRange = 0.65f..1.45f,
             onValueChange = onUpdateIconScale
+        )
+        val roundedLabelSp = ((config.iconLabelSizeSp * 2f).roundToInt() / 2f).coerceIn(8f, 18f)
+        val labelSpText = if (roundedLabelSp % 1f == 0f) {
+            "${roundedLabelSp.toInt()} sp"
+        } else {
+            String.format(java.util.Locale.US, "%.1f sp", roundedLabelSp)
+        }
+        StudioSliderRow(
+            label = appStrings.iconLabelSizeTitle,
+            valueText = labelSpText,
+            value = roundedLabelSp,
+            valueRange = 8f..18f,
+            steps = 19,
+            onValueChange = { raw ->
+                val snapped = ((raw * 2f).roundToInt() / 2f).coerceIn(8f, 18f)
+                onUpdateConfig(config.copy(iconLabelSizeSp = snapped))
+            }
         )
         Row(
             modifier = Modifier
@@ -2272,6 +2290,7 @@ private fun StudioSliderRow(
     valueText: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
     onValueChange: (Float) -> Unit
 ) {
     Column {
@@ -2291,7 +2310,8 @@ private fun StudioSliderRow(
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
-            valueRange = valueRange
+            valueRange = valueRange,
+            steps = steps
         )
     }
 }

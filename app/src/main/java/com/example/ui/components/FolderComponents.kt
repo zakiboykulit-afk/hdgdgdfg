@@ -86,6 +86,7 @@ import com.example.data.system.SystemAppsRepository
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.FolderCoverStyle
 import com.example.ui.customization.FolderOpenStyle
+import com.example.ui.i18n.LocalAppStrings
 import kotlin.math.roundToInt
 
 private class FolderBoundsRef(var rect: Rect? = null)
@@ -107,6 +108,12 @@ fun FolderTile(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val appStrings = LocalAppStrings.current
+    val resolvedFolderLabel = if (folderItem.label.isBlank() || folderItem.label == "Folder") {
+        appStrings.defaultFolderName
+    } else {
+        folderItem.label
+    }
     val childrenRefs = remember(folderItem.folderChildrenJson) {
         FolderChildrenCodec.decode(folderItem.folderChildrenJson)
     }
@@ -151,10 +158,9 @@ fun FolderTile(
     Column(
         modifier = modifier
             .testTag("folder_tile_${folderItem.id}")
-            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = false),
                 onClick = { onClick(boundsHolder.rect) },
                 onLongClick = onLongClick
             )
@@ -166,7 +172,12 @@ fun FolderTile(
                 scaleY = totalScale
                 alpha = (1f - hideP * 3.0f).coerceIn(0f, 1f)
             }
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(
+                start = 4.dp,
+                end = 4.dp,
+                top = 2.dp,
+                bottom = if (showLabel) 6.dp else 4.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -345,11 +356,13 @@ fun FolderTile(
         }
 
         if (showLabel) {
-            Spacer(modifier = Modifier.height(4.dp))
+            val labelSizeSp = customization.iconLabelSizeSp.coerceIn(8f, 18f)
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = folderItem.label.ifBlank { "Folder" },
+                text = resolvedFolderLabel,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.5.sp,
+                    fontSize = labelSizeSp.sp,
+                    lineHeight = (labelSizeSp * 1.28f).sp,
                     fontWeight = FontWeight.Medium,
                     shadow = Shadow(
                         color = Color.Black.copy(alpha = 0.78f),
@@ -361,7 +374,9 @@ fun FolderTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 1.dp)
             )
         }
     }
@@ -406,8 +421,14 @@ fun FolderViewerModal(
         allApps.filter { it.componentKey !in childKeys }
     }
 
+    val appStrings = LocalAppStrings.current
+    val resolvedFolderTitle = if (folderItem.label.isBlank() || folderItem.label == "Folder") {
+        appStrings.defaultFolderName
+    } else {
+        folderItem.label
+    }
     var isEditingTitle by remember(folderItem.id) { mutableStateOf(false) }
-    var draftTitle by remember(folderItem.id, folderItem.label) { mutableStateOf(folderItem.label.ifBlank { "Folder" }) }
+    var draftTitle by remember(folderItem.id, folderItem.label, resolvedFolderTitle) { mutableStateOf(resolvedFolderTitle) }
     var isPickingApps by remember(folderItem.id) { mutableStateOf(childApps.isEmpty()) }
 
     @Composable
@@ -529,7 +550,7 @@ fun FolderViewerModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = folderItem.label.ifBlank { "Folder" },
+                            text = resolvedFolderTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -599,6 +620,7 @@ fun FolderViewerModal(
                             showLabel = true,
                             onWallpaper = false,
                             iconSize = 44.dp,
+                            labelSizeSp = customization.iconLabelSizeSp,
                             iconShape = resolvedShape,
                             iconShapePercent = resolvedShapePercent,
                             iconBackground = bgStyle,
@@ -672,6 +694,7 @@ fun FolderViewerModal(
                                 showLabel = true,
                                 onWallpaper = false,
                                 iconSize = 48.dp,
+                                labelSizeSp = customization.iconLabelSizeSp,
                                 iconShape = resolvedShape,
                                 iconShapePercent = resolvedShapePercent,
                                 iconBackground = bgStyle,

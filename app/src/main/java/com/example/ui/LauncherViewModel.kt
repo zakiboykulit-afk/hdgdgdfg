@@ -200,6 +200,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
         }
 
+        viewModelScope.launch {
+            preferences.settings
+                .map { it.customization.appLanguage }
+                .distinctUntilChanged()
+                .collect { lang ->
+                    appsRepository.setAppLanguage(lang)
+                }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             preferences.settings
                 .map { it.appTransitionScreenshots }
@@ -1352,6 +1361,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun updateAutoFocusSearch(auto: Boolean) = viewModelScope.launch { preferences.updateAutoFocusSearch(auto) }
     fun updateWallpaperScrim(alpha: Float) = viewModelScope.launch { preferences.updateWallpaperScrimAlpha(alpha) }
     fun updateIconSizeScale(scale: Float) = viewModelScope.launch { preferences.updateIconSizeScale(scale) }
+    fun updateIconLabelSizeSp(sizeSp: Float) = viewModelScope.launch { preferences.updateIconLabelSizeSp(sizeSp) }
     fun updateAnimationSpeed(speed: AnimationSpeed) = viewModelScope.launch { preferences.updateAnimationSpeed(speed) }
     fun updateAnimationConfig(config: AnimationConfig) = viewModelScope.launch { preferences.updateAnimationConfig(config) }
     fun updateCustomizationConfig(config: CustomizationConfig) =

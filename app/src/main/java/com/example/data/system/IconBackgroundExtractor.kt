@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.core.graphics.ColorUtils
+import androidx.palette.graphics.Palette
 import com.example.ui.transition.MotionBlurHelper
 import kotlin.math.sqrt
 
@@ -41,7 +42,9 @@ data class IconBackgroundStyle(
     val isLightSurface: Boolean,
     val suggestedCornerPercent: Int = 28,
     val contentFillFraction: Float = 1.0f,
-    val hasOpaqueFrame: Boolean = true
+    val hasOpaqueFrame: Boolean = true,
+    val dominantArgb: Int = midArgb,
+    val vibrantArgb: Int = dominantArgb
 ) {
     fun toBrush(alpha: Float = 1f): Brush {
         val clampedAlpha = alpha.coerceIn(0f, 1f)
@@ -103,6 +106,7 @@ object IconBackgroundExtractor {
     ): IconBackgroundStyle {
         val geom = IconPackShapeDetector.measureContentGeometry(renderedBitmap)
         val cornerPct = if (renderedBitmap != null) geom.cornerPercent else detectMaskCornerPercent(renderedBitmap)
+        val (paletteDominant, paletteVibrant) = extractPaletteColors(renderedBitmap, fallbackArgb)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable != null) {
             val adaptive = unwrapAdaptiveIcon(drawable)
             if (adaptive != null) {
@@ -110,7 +114,9 @@ object IconBackgroundExtractor {
                     return it.copy(
                         suggestedCornerPercent = cornerPct,
                         contentFillFraction = geom.fillFraction,
-                        hasOpaqueFrame = geom.hasOpaqueFrame
+                        hasOpaqueFrame = geom.hasOpaqueFrame,
+                        dominantArgb = if (renderedBitmap != null) paletteDominant else it.midArgb,
+                        vibrantArgb = if (renderedBitmap != null) paletteVibrant else it.midArgb
                     )
                 }
             }
@@ -118,7 +124,9 @@ object IconBackgroundExtractor {
         return extractFromBitmap(renderedBitmap, fallbackArgb).copy(
             suggestedCornerPercent = cornerPct,
             contentFillFraction = geom.fillFraction,
-            hasOpaqueFrame = geom.hasOpaqueFrame
+            hasOpaqueFrame = geom.hasOpaqueFrame,
+            dominantArgb = paletteDominant,
+            vibrantArgb = paletteVibrant
         )
     }
 
@@ -284,6 +292,7 @@ object IconBackgroundExtractor {
         val br = probeInward(bitmap, 0.86f, 0.86f, 0.66f, 0.66f)
 
         val geom = IconPackShapeDetector.measureContentGeometry(bitmap)
+        val (paletteDominant, paletteVibrant) = extractPaletteColors(bitmap, fallbackArgb)
         val perimeter = listOfNotNull(tl, tc, tr, ml, mr, bl, bc, br)
         if (perimeter.size >= 3) {
             return analyzeDirectionalStops(
@@ -295,17 +304,44 @@ object IconBackgroundExtractor {
             ).copy(
                 suggestedCornerPercent = geom.cornerPercent,
                 contentFillFraction = geom.fillFraction,
-                hasOpaqueFrame = geom.hasOpaqueFrame
+                hasOpaqueFrame = geom.hasOpaqueFrame,
+                dominantArgb = paletteDominant,
+                vibrantArgb = paletteVibrant
             )
         }
 
         // Perimeter is transparent (e.g. unframed floating glyph icon): derive rich gradient from icon's dominant accent
-        val accent = MotionBlurHelper.extractAdaptiveAccentArgb(bitmap, fallbackArgb)
+        val accent = MotionBlurHelper.extractAdaptiveAccentArgb(bitmap, paletteVibrant)
         return tintedFallbackStyle(accent).copy(
             suggestedCornerPercent = geom.cornerPercent,
             contentFillFraction = geom.fillFraction,
-            hasOpaqueFrame = false
+            hasOpaqueFrame = false,
+            dominantArgb = paletteDominant,
+            vibrantArgb = accent
         )
+    }
+
+    private fun extractPaletteColors(bitmap: Bitmap?, fallbackArgb: Int): Pair<Int, Int> {
+        if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            val opaque = opaqueArgb(fallbackArgb)
+            return opaque to opaque
+        }
+        return try {
+            val palette = Palette.from(bitmap)
+                .maximumColorCount(16)
+                .clearFilters()
+                .generate()
+            val dominant = palette.getDominantColor(fallbackArgb)
+            val vibrant = palette.vibrantSwatch?.rgb
+                ?: palette.lightVibrantSwatch?.rgb
+                ?: palette.darkVibrantSwatch?.rgb
+                ?: palette.dominantSwatch?.rgb
+                ?: dominant
+            opaqueArgb(dominant) to opaqueArgb(vibrant)
+        } catch (_: Throwable) {
+            val opaque = opaqueArgb(fallbackArgb)
+            opaque to opaque
+        }
     }
 
     private fun analyzeDirectionalStops(

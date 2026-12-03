@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -22,12 +23,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
@@ -47,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.system.IconBackgroundStyle
 import kotlin.math.roundToInt
 
+val LocalIconLabelSizeSp = compositionLocalOf { 11.5f }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppIconTile(
@@ -55,6 +61,7 @@ fun AppIconTile(
     showLabel: Boolean,
     onWallpaper: Boolean,
     iconSize: Dp = 50.dp,
+    labelSizeSp: Float = LocalIconLabelSizeSp.current,
     iconShape: Shape? = null,
     iconShapePercent: Int? = null,
     iconBackground: IconBackgroundStyle? = null,
@@ -80,8 +87,7 @@ fun AppIconTile(
     val iconBoundsHolder = remember { IconBoundsRef() }
 
     val isExpanded = spanX > 1 || spanY > 1
-    val showIconBackground = appBackgroundEnabled && iconBackground != null
-    val tileShape = remember { RoundedCornerShape(14.dp) }
+    val showIconBackground = (appBackgroundEnabled || isExpanded) && iconBackground != null
     val cornerPct = (iconShapePercent ?: iconBackground?.suggestedCornerPercent ?: 28).coerceIn(0, 50)
     val consistentCornerDp = iconSize * (cornerPct / 100f)
     val activeBgShape = remember(isExpanded, iconShape, consistentCornerDp) {
@@ -104,20 +110,28 @@ fun AppIconTile(
     }
 
     val clampedBgAlpha = appBackgroundOpacity.coerceIn(0.20f, 1.0f)
-    val bgBrush = remember(iconBackground, clampedBgAlpha, showIconBackground) {
-        if (showIconBackground && iconBackground != null) {
+    val bgBrush = remember(iconBackground, clampedBgAlpha, appBackgroundEnabled, showIconBackground) {
+        if (appBackgroundEnabled && showIconBackground && iconBackground != null) {
             iconBackground.toBrush(alpha = clampedBgAlpha)
         } else {
             null
         }
     }
+    val expandedDominantColor = remember(iconBackground) {
+        iconBackground?.let { Color(it.dominantArgb) }
+    }
+    val expandedVibrantColor = remember(iconBackground) {
+        iconBackground?.let { Color(it.vibrantArgb) }
+    }
 
     // Label stays OUTSIDE the background on the wallpaper / drawer surface
+    val clampedLabelSizeSp = labelSizeSp.coerceIn(8f, 18f)
     val baseLabelStyle = MaterialTheme.typography.labelSmall
     val baseTitleStyle = MaterialTheme.typography.titleMedium
-    val wallpaperLabelStyle = remember(baseLabelStyle, onWallpaper) {
+    val wallpaperLabelStyle = remember(baseLabelStyle, onWallpaper, clampedLabelSizeSp) {
         baseLabelStyle.copy(
-            fontSize = 11.5.sp,
+            fontSize = clampedLabelSizeSp.sp,
+            lineHeight = (clampedLabelSizeSp * 1.28f).sp,
             fontWeight = if (onWallpaper) FontWeight.Medium else FontWeight.Normal,
             shadow = if (onWallpaper) {
                 Shadow(
@@ -134,10 +148,9 @@ fun AppIconTile(
     Column(
         modifier = modifier
             .testTag(testTag)
-            .clip(if (isExpanded) activeBgShape else tileShape)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = false),
                 onClick = { onClick(iconBoundsHolder.rect) },
                 onLongClick = onLongClick
             )
@@ -145,7 +158,12 @@ fun AppIconTile(
                 scaleX = scale
                 scaleY = scale
             }
-            .padding(horizontal = if (spanX > 1) 0.dp else 4.dp, vertical = 4.dp),
+            .padding(
+                start = if (spanX > 1) 0.dp else 4.dp,
+                end = if (spanX > 1) 0.dp else 4.dp,
+                top = 2.dp,
+                bottom = if (showLabel) 6.dp else 4.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -153,12 +171,75 @@ fun AppIconTile(
             modifier = Modifier
                 .size(width = boxWidth, height = boxHeight)
                 .then(
-                    if (bgBrush != null) {
+                    if (showIconBackground || isExpanded) {
+                        val isLightSurface = iconBackground?.isLightSurface == true
+                        val fallbackTint = MaterialTheme.colorScheme.primary
+                        val domColor = expandedDominantColor ?: fallbackTint
+                        val vibColor = expandedVibrantColor ?: domColor
                         Modifier
                             .clip(activeBgShape)
-                            .background(bgBrush, activeBgShape)
+                            .then(
+                                if (bgBrush != null) Modifier.background(bgBrush, activeBgShape)
+                                else Modifier
+                            )
+                            .then(
+                                if (isExpanded) {
+                                    Modifier
+                                        .drawBehind {
+                                            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                                            val radius = maxOf(size.width, size.height) * 0.64f
+                                            if (bgBrush == null) {
+                                                drawRect(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(
+                                                            domColor.copy(alpha = 0.34f),
+                                                            domColor.copy(alpha = 0.16f),
+                                                            domColor.copy(alpha = 0.08f)
+                                                        ),
+                                                        center = center,
+                                                        radius = radius
+                                                    )
+                                                )
+                                            }
+                                            drawRect(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        vibColor.copy(alpha = 0.28f * clampedBgAlpha),
+                                                        domColor.copy(alpha = 0.14f * clampedBgAlpha),
+                                                        Color.Transparent
+                                                    ),
+                                                    center = center,
+                                                    radius = radius
+                                                )
+                                            )
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = if (isLightSurface) 0.22f else 0.14f),
+                                                        Color.Transparent
+                                                    )
+                                                )
+                                            )
+                                        }
+                                        .border(
+                                            width = 0.75.dp,
+                                            color = Color.White.copy(alpha = if (isLightSurface) 0.36f else 0.20f),
+                                            shape = activeBgShape
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            )
                     } else {
                         Modifier
+                    }
+                )
+                .then(
+                    when {
+                        spanX > 1 && spanY == 1 -> Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        spanY > 1 && spanX == 1 -> Modifier.padding(horizontal = 5.dp, vertical = 8.dp)
+                        isExpanded -> Modifier.padding(8.dp)
+                        else -> Modifier
                     }
                 )
                 .onGloballyPositioned { coords ->
@@ -183,8 +264,9 @@ fun AppIconTile(
             val minSide = min(boxWidth, boxHeight)
             val innerIconSize = when {
                 !isExpanded -> iconSize
-                spanX >= 2 && spanY >= 2 -> (iconSize * 1.45f).coerceAtMost(minSide * 0.72f)
-                else -> min(iconSize, minSide)
+                spanX >= 2 && spanY >= 2 -> (iconSize * 1.38f).coerceAtMost(minSide * 0.72f)
+                spanX > 1 && spanY == 1 -> min(iconSize * 0.84f, minSide * 0.78f)
+                else -> min(iconSize * 0.86f, minSide * 0.80f)
             }
             val innerShapeModifier = if (iconShape != null) Modifier.clip(iconShape) else Modifier
 
@@ -215,7 +297,7 @@ fun AppIconTile(
         }
 
         if (showLabel) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(if (isExpanded) 4.dp else 3.dp))
             Text(
                 text = label,
                 style = wallpaperLabelStyle,
@@ -223,7 +305,9 @@ fun AppIconTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 1.dp)
             )
         }
     }

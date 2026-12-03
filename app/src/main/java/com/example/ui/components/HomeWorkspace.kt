@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -1049,8 +1050,10 @@ fun HomeWorkspace(
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = customization.homeGridPaddingHorizontalDp.dp,
-                                    vertical = customization.homeGridPaddingVerticalDp.dp
+                                    start = customization.homeGridPaddingHorizontalDp.dp,
+                                    end = customization.homeGridPaddingHorizontalDp.dp,
+                                    top = customization.homeGridPaddingVerticalDp.dp,
+                                    bottom = (customization.homeGridPaddingVerticalDp + 12f).dp
                                 )
                         )
                     }
@@ -1251,8 +1254,10 @@ fun HomeWorkspace(
                 DockBar(
                     dockSlots = settings.dockSlots,
                     dockItems = uiState.dockItems,
+                    allApps = uiState.allApps,
                     showLabels = settings.showDockLabels,
                     iconDp = iconDp,
+                    iconLabelSizeSp = customization.iconLabelSizeSp,
                     iconShape = iconShape,
                     dockStyle = customization.dockStyle,
                     dockCornerDp = customization.dockCornerDp,
@@ -1683,6 +1688,8 @@ private fun HomePageGrid(
         val cellHeightDp = maxHeight / rows
         val cellWidthPx = with(density) { cellWidthDp.toPx() }
         val cellHeightPx = with(density) { cellHeightDp.toPx() }
+        val maxCellIconDp = (cellHeightDp - if (showLabels) 16.dp else 6.dp).coerceAtLeast(30.dp)
+        val effectiveIconDp = minOf(iconDp, maxCellIconDp)
 
         val showGridGuides = isEditMode || isMovingWidget || (dragSession?.hasMovedBeyondSlop == true)
         AnimatedVisibility(
@@ -1800,8 +1807,18 @@ private fun HomePageGrid(
                         val iconBmp = remember(resolvedApp.componentKey, uiState.iconVersion) {
                             appsRepository.getIcon(resolvedApp)
                         }
-                        val iconBg = remember(resolvedApp.componentKey, uiState.iconVersion, customization.appBackgroundEnabled) {
-                            if (customization.appBackgroundEnabled) appsRepository.getIconBackground(resolvedApp) else null
+                        val iconBg = remember(
+                            resolvedApp.componentKey,
+                            uiState.iconVersion,
+                            customization.appBackgroundEnabled,
+                            item.spanX,
+                            item.spanY
+                        ) {
+                            if (customization.appBackgroundEnabled || item.spanX > 1 || item.spanY > 1) {
+                                appsRepository.getIconBackground(resolvedApp)
+                            } else {
+                                null
+                            }
                         }
                         var itemCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                         val tileCenterHolder = remember { OffsetRef() }
@@ -1837,7 +1854,8 @@ private fun HomePageGrid(
                                 iconBitmap = iconBmp,
                                 showLabel = showLabels,
                                 onWallpaper = true,
-                                iconSize = iconDp,
+                                iconSize = effectiveIconDp,
+                                labelSizeSp = customization.iconLabelSizeSp,
                                 iconShape = iconShape,
                                 iconShapePercent = iconShapePercent,
                                 iconBackground = iconBg,
@@ -1850,7 +1868,7 @@ private fun HomePageGrid(
                                 testTag = "home_app_${resolvedApp.packageName}",
                                 onBoundsChanged = { bounds ->
                                     tileCenterHolder.offset = Offset(bounds.exactCenterX(), bounds.exactCenterY())
-                                    val minExpectedW = iconDp.value * densityPx * 0.85f
+                                    val minExpectedW = effectiveIconDp.value * densityPx * 0.85f
                                     val isResting = isFocusedSettledPage &&
                                         !isEditMode &&
                                         launchTransitionProgressProvider() < 0.01f &&
@@ -1868,7 +1886,10 @@ private fun HomePageGrid(
                                     }
                                 },
                                 onLongClick = null,
-                                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .wrapContentHeight(unbounded = true)
+                                    .graphicsLayer {
                                     val isHiddenMorph = resolvedApp.componentKey in hiddenMorphComponentKeysProvider()
                                     var netAlpha = if (isHiddenMorph) 0f else 1f
                                     var netTx = 0f
@@ -2060,7 +2081,7 @@ private fun HomePageGrid(
                             appsRepository = appsRepository,
                             customization = customization,
                             showLabel = showLabels,
-                            iconSize = iconDp,
+                            iconSize = effectiveIconDp,
                             morphHideProgressProvider = {
                                 if (activeMorphFolderId == item.id) folderOpenProgressProvider() else 0f
                             },
@@ -2071,7 +2092,10 @@ private fun HomePageGrid(
                                 if (isSelectionMode) onToggleSelectItem(item.id)
                                 else onOpenFolder(item, bounds)
                             },
-                            onLongClick = null
+                            onLongClick = null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wrapContentHeight(unbounded = true)
                         )
 
                         if (isSelectionMode) {
@@ -2306,8 +2330,10 @@ private fun SelectionBadge(
 private fun DockBar(
     dockSlots: Int,
     dockItems: List<HomeItemEntity>,
+    allApps: List<InstalledApp>,
     showLabels: Boolean,
     iconDp: androidx.compose.ui.unit.Dp,
+    iconLabelSizeSp: Float,
     iconShape: Shape?,
     dockStyle: DockStyle,
     dockCornerDp: Float,
@@ -2430,7 +2456,7 @@ private fun DockBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = if (showLabels) 64.dp else 46.dp)
+                        .heightIn(min = if (showLabels) (52f + iconLabelSizeSp.coerceIn(8f, 18f) * 1.4f).dp else 46.dp)
                         .then(
                             if (isHoverTarget) {
                                 Modifier
@@ -2462,7 +2488,7 @@ private fun DockBar(
                             dragSession.batchItems.any { it.id == item.id }
                         val isSelected = isSelectionMode && item.id in selectedItemIds
                         val latestItem by rememberUpdatedState(item)
-                        val app = remember(item.packageName, item.activityName, item.userSerialNumber) {
+                        val app = remember(item.packageName, item.activityName, item.userSerialNumber, allApps) {
                             appsRepository.resolveApp(item.packageName, item.activityName, item.userSerialNumber)
                         }
                         if (app != null) {
@@ -2499,6 +2525,7 @@ private fun DockBar(
                                     showLabel = showLabels,
                                     onWallpaper = true,
                                     iconSize = iconDp,
+                                    labelSizeSp = iconLabelSizeSp,
                                     iconShape = iconShape,
                                     iconBackground = dockIconBg,
                                     appBackgroundEnabled = appBackgroundEnabled,

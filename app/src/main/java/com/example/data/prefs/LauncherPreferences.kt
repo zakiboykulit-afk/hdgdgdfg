@@ -148,6 +148,7 @@ class LauncherPreferences(context: Context) {
         val CUST_ICON_SHAPE = stringPreferencesKey("cust_icon_shape")
         val CUST_ICON_CORNER_PERCENT = floatPreferencesKey("cust_icon_corner_percent")
         val CUST_ICON_PACK_PKG = stringPreferencesKey("cust_icon_pack_pkg")
+        val CUST_ICON_LABEL_SIZE_SP = floatPreferencesKey("cust_icon_label_size_sp")
         val CUST_APP_BG_ENABLED = booleanPreferencesKey("cust_app_bg_enabled")
         val CUST_APP_BG_OPACITY = floatPreferencesKey("cust_app_bg_opacity")
         val CUST_PAGE_TRANSITION = stringPreferencesKey("cust_page_transition")
@@ -333,6 +334,7 @@ class LauncherPreferences(context: Context) {
             appLanguage = AppLanguage.fromName(prefs[Keys.CUST_APP_LANGUAGE]),
             iconShapeMask = IconShapeMask.fromName(prefs[Keys.CUST_ICON_SHAPE]),
             iconCornerRadiusPercent = (prefs[Keys.CUST_ICON_CORNER_PERCENT] ?: 24f).coerceIn(0f, 50f),
+            iconLabelSizeSp = (prefs[Keys.CUST_ICON_LABEL_SIZE_SP] ?: 11.5f).coerceIn(8f, 18f),
             selectedIconPackPackage = prefs[Keys.CUST_ICON_PACK_PKG].orEmpty(),
             appBackgroundEnabled = prefs[Keys.CUST_APP_BG_ENABLED] ?: true,
             appBackgroundOpacity = (prefs[Keys.CUST_APP_BG_OPACITY] ?: 1.0f).coerceIn(0.20f, 1.0f),
@@ -515,6 +517,10 @@ class LauncherPreferences(context: Context) {
         dataStore.edit { it[Keys.ICON_SCALE] = scale.coerceIn(0.65f, 1.45f) }
     }
 
+    suspend fun updateIconLabelSizeSp(sizeSp: Float) {
+        dataStore.edit { it[Keys.CUST_ICON_LABEL_SIZE_SP] = sizeSp.coerceIn(8f, 18f) }
+    }
+
     suspend fun updateAnimationSpeed(speed: AnimationSpeed) {
         dataStore.edit {
             it[Keys.ANIMATION_SPEED] = speed.name
@@ -574,6 +580,7 @@ class LauncherPreferences(context: Context) {
             it[Keys.CUST_APP_LANGUAGE] = config.appLanguage.name
             it[Keys.CUST_ICON_SHAPE] = config.iconShapeMask.name
             it[Keys.CUST_ICON_CORNER_PERCENT] = config.iconCornerRadiusPercent.coerceIn(0f, 50f)
+            it[Keys.CUST_ICON_LABEL_SIZE_SP] = config.iconLabelSizeSp.coerceIn(8f, 18f)
             it[Keys.CUST_ICON_PACK_PKG] = config.selectedIconPackPackage
             it[Keys.CUST_APP_BG_ENABLED] = config.appBackgroundEnabled
             it[Keys.CUST_APP_BG_OPACITY] = config.appBackgroundOpacity.coerceIn(0.20f, 1.0f)

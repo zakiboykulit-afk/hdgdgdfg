@@ -16,6 +16,8 @@ import android.os.Build
 import android.os.UserHandle
 import android.os.UserManager
 import android.provider.Settings
+import com.example.ui.customization.AppLanguage
+import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +69,17 @@ class SystemAppsRepository(
 
     @Volatile
     private var activeCustomPack: CustomIconPackProfile? = null
+
+    @Volatile
+    private var activeAppLanguage: AppLanguage = AppLanguage.SYSTEM
+
+    fun setAppLanguage(language: AppLanguage) {
+        if (activeAppLanguage == language && _installedApps.value.isNotEmpty()) {
+            return
+        }
+        activeAppLanguage = language
+        refreshAppsAsync()
+    }
 
     private fun buildCustomResolver(): ((String, String, android.graphics.drawable.Drawable?, Int) -> android.graphics.Bitmap?)? {
         val customPack = activeCustomPack ?: return null
@@ -236,6 +249,16 @@ class SystemAppsRepository(
         val newActivityMap = HashMap<String, LauncherActivityInfo>(128)
         val selfPkg = appContext.packageName
 
+        val targetLanguage = activeAppLanguage
+        val targetLocale = targetLanguage.toLocale()
+        val collator = try {
+            Collator.getInstance(targetLocale).apply {
+                strength = Collator.PRIMARY
+            }
+        } catch (_: Throwable) {
+            null
+        }
+
         for (profile in profiles) {
             val serial = userManager.getSerialNumberForUser(profile)
             val activities = try {
@@ -246,10 +269,14 @@ class SystemAppsRepository(
             for (info in activities) {
                 val component = info.componentName
                 if (component.packageName == selfPkg) continue
-                val label = info.label?.toString()?.trim().orEmpty().ifEmpty { component.packageName }
+                val label = AppLabelLocalizer.resolveLabel(
+                    appContext = appContext,
+                    packageManager = packageManager,
+                    info = info,
+                    appLanguage = targetLanguage
+                )
                 val isSystem = (info.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                val first = label.firstOrNull()?.uppercaseChar() ?: '#'
-                val sectionChar = if (first in 'A'..'Z') first else '#'
+                val sectionChar = AppLabelLocalizer.sectionCharFor(label)
 
                 val app = InstalledApp(
                     packageName = component.packageName,
@@ -265,7 +292,14 @@ class SystemAppsRepository(
             }
         }
 
-        val sorted = list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        val sorted = if (collator != null) {
+            list.sortedWith { a, b ->
+                val cmp = collator.compare(a.label, b.label)
+                if (cmp != 0) cmp else String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label)
+            }
+        } else {
+            list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        }
         activityMap = newActivityMap
         _installedApps.value = sorted
 

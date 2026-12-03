@@ -6,6 +6,7 @@ import com.example.data.prefs.LauncherSettings
 import com.example.ui.customization.AodClockStyle
 import com.example.ui.customization.AodWallpaperShape
 import com.example.ui.customization.AppFontOption
+import com.example.ui.customization.AppLanguage
 import com.example.ui.customization.CustomizationConfig
 import com.example.ui.customization.DockStyle
 import com.example.ui.customization.DrawerStyle
@@ -120,8 +121,10 @@ object LauncherCloudCodec {
             put("appFont", config.appFont.name)
             put("fontScale", config.fontScale.toDouble())
             put("fontWeightBias", config.fontWeightBias)
+            put("appLanguage", config.appLanguage.name)
             put("iconShapeMask", config.iconShapeMask.name)
             put("iconCornerRadiusPercent", config.iconCornerRadiusPercent.toDouble())
+            put("iconLabelSizeSp", config.iconLabelSizeSp.toDouble())
             put("dockStyle", config.dockStyle.name)
             put("dockCornerDp", config.dockCornerDp.toDouble())
             put("dockOpacity", config.dockOpacity.toDouble())
@@ -188,8 +191,10 @@ object LauncherCloudCodec {
                 appFont = safeEnum(obj.optString("appFont"), current.appFont),
                 fontScale = obj.optDouble("fontScale", current.fontScale.toDouble()).toFloat().coerceIn(0.8f, 1.4f),
                 fontWeightBias = obj.optInt("fontWeightBias", current.fontWeightBias).coerceIn(0, 2),
+                appLanguage = safeEnum(obj.optString("appLanguage"), current.appLanguage),
                 iconShapeMask = safeEnum(obj.optString("iconShapeMask"), current.iconShapeMask),
                 iconCornerRadiusPercent = obj.optDouble("iconCornerRadiusPercent", current.iconCornerRadiusPercent.toDouble()).toFloat().coerceIn(0f, 50f),
+                iconLabelSizeSp = obj.optDouble("iconLabelSizeSp", current.iconLabelSizeSp.toDouble()).toFloat().coerceIn(8f, 18f),
                 dockStyle = safeEnum(obj.optString("dockStyle"), current.dockStyle),
                 dockCornerDp = obj.optDouble("dockCornerDp", current.dockCornerDp.toDouble()).toFloat().coerceIn(0f, 40f),
                 dockOpacity = obj.optDouble("dockOpacity", current.dockOpacity.toDouble()).toFloat().coerceIn(0f, 1f),
